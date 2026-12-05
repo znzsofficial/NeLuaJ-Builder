@@ -1,5 +1,7 @@
+import java.security.MessageDigest
 import java.time.LocalDateTime
 import java.time.format.DateTimeFormatter
+import java.util.HexFormat
 
 plugins {
     alias(libs.plugins.androidApplication)
@@ -59,8 +61,44 @@ tasks.withType<Test>().configureEach {
     jvmArgs("-noverify")
 }
 
+val luajppBaseline = file("libs/luajpp.jar")
+val luajppOverlay = file("libs/luajpp-try-transfer.jar")
+val luajppOverlayClasses = listOf(
+    "org/luaj/Lua.class",
+    "org/luaj/LuaClosure.class",
+    "org/luaj/compiler/LexState.class",
+    "org/luaj/compiler/FuncState.class"
+)
+val mergeLuajppCompiler = tasks.register<Jar>("mergeLuajppCompiler") {
+    archiveFileName.set("luajpp-builder.jar")
+    destinationDirectory.set(layout.buildDirectory.dir("generated/luajpp"))
+    duplicatesStrategy = DuplicatesStrategy.FAIL
+    from(zipTree(luajppBaseline)) { exclude(luajppOverlayClasses) }
+    from(zipTree(luajppOverlay)) { include(luajppOverlayClasses) }
+
+    // Recheck the complete input JARs, including the baseline classes filtered out above.
+    inputs.files(luajppBaseline, luajppOverlay)
+    doFirst {
+        val pinnedInputs = mapOf(
+            luajppBaseline to "8045621052ffa0ed5bb25ac3fdaafcea612234c7e9cb98f7c8d76da026e9cc8c",
+            luajppOverlay to "68aa5566959ea099242fea22859eb66d9180611a32f1b43d6fbb6c3f6cc5fbb4"
+        )
+        for ((file, expectedSha256) in pinnedInputs) {
+            val digest = MessageDigest.getInstance("SHA-256").digest(file.readBytes())
+            val actualSha256 = HexFormat.of().formatHex(digest)
+            check(actualSha256 == expectedSha256) {
+                "Unexpected SHA-256 for ${file.name}: $actualSha256. See docs/BuilderMaintenance.md."
+            }
+        }
+    }
+}
+
 dependencies {
-    implementation(fileTree(mapOf("dir" to "libs", "include" to listOf("*.jar"))))
+    implementation(fileTree("libs") {
+        include("*.jar")
+        exclude("luajpp.jar", "luajpp-try-transfer.jar")
+    })
+    implementation(files(mergeLuajppCompiler.flatMap { it.archiveFile }))
 
     testImplementation(libs.junit)
     androidTestImplementation(libs.androidx.test.ext.junit)

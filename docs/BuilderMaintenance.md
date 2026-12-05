@@ -252,8 +252,17 @@ Windows PowerShell 也可使用：
 - `AppProcessFragmentTest`：APK 文件名清洗与 UTF-8 长度。
 - `MySignerTest`：JKS 完整导出和空文件拒绝。
 - `WelcomeXmlTest`：沙箱执行 `welcome.lua`、简单字段和 `layers`。
+- `CompileUtilTest`：旧底包兼容、跨 `try` 循环跳转的 ABI 检查和字节码扩展字。
 
 本地单元测试会给 JVM 加上 `-noverify`，因为 `luajpp.jar` 缺少 `StackMapTable`。这只影响桌面测试，不影响 Android 构建。
+
+Builder 使用 `:app:mergeLuajppCompiler` 将原始 `app/libs/luajpp.jar` 与四个替换类的 `app/libs/luajpp-try-transfer.jar` 合并；任务会检查两个输入 JAR 的 SHA-256。重新生成 overlay 时，在相邻的 `NeLuaJ+` 仓库根目录运行：
+
+```bash
+./gradlew :app:patchLuajppCompilerJar -PluajppCompilerJar=../NeLuaJ+Builder/app/libs/luajpp.jar -PluajppCompilerOverlay=true
+```
+
+将任务输出复制为 `NeLuaJ+Builder/app/libs/luajpp-try-transfer.jar`。如果输入有变化，核对类清单和兼容性后更新 `app/build.gradle.kts` 中固定的哈希。跨 `try` 的 `break` / `continue` 字节码要求底包声明 application 元数据 `com.nekolaska.luajpp.try_loop_transfer=1`；未使用这类跳转的脚本可以继续使用旧底包。`CompileUtil` 用受管输入流加载脚本，在替换文件前关闭它；遗留 `Globals.loadfile` 会留下文件句柄，在 Windows 上阻止替换。
 
 涉及主应用调用端时，在 `NeLuaJ+` 仓库运行：
 

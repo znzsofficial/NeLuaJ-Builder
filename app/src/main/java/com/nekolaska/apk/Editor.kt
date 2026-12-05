@@ -1,6 +1,8 @@
 package com.nekolaska.apk
 
 import android.content.Context
+import android.content.pm.PackageManager
+import android.os.Build
 import com.nekolaska.data.InitConfig
 import com.nekolaska.data.ProjectItem
 import com.nekolaska.ktx.io.isLua
@@ -100,6 +102,20 @@ class Editor(private val context: Context, workspace: File, val logCallback: Log
                 append(hex[value and 0x0f])
             }
         }
+    }
+
+    @Suppress("DEPRECATION")
+    private fun readTryLoopTransferAbi(apkFile: File): Int {
+        val packageManager = context.packageManager
+        val flags = PackageManager.GET_META_DATA
+        val info = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            packageManager.getPackageArchiveInfo(
+                apkFile.absolutePath, PackageManager.PackageInfoFlags.of(flags.toLong())
+            )
+        } else {
+            packageManager.getPackageArchiveInfo(apkFile.absolutePath, flags)
+        }
+        return info?.applicationInfo?.metaData?.getInt("com.nekolaska.luajpp.try_loop_transfer") ?: 0
     }
 
     fun decode(
@@ -222,7 +238,7 @@ class Editor(private val context: Context, workspace: File, val logCallback: Log
         logCallback("Copying project assets...")
         copyAssets(project.file, skipIcon = !keepIcon)
 
-        if (compile) compileAllLua(logCallback)
+        if (compile) compileAllLua(readTryLoopTransferAbi(apkFile))
 
         logCallback("Replacing icon...")
         replaceIcon(project.file.resolve("icon.png"))
@@ -324,18 +340,18 @@ class Editor(private val context: Context, workspace: File, val logCallback: Log
         copyAssetsInner(assets, cacheDir.join("root", "assets"), skipIcon)
     }
 
-    private fun compileAllLua(logCallback: LogCallback) {
-        traverseAndCompile(cacheDir.join("root", "assets"), logCallback)
+    private fun compileAllLua(baseTryLoopTransferAbi: Int) {
+        traverseAndCompile(cacheDir.join("root", "assets"), baseTryLoopTransferAbi)
     }
 
-    private fun traverseAndCompile(dir: File, logCallback: LogCallback) {
+    private fun traverseAndCompile(dir: File, baseTryLoopTransferAbi: Int) {
         if (!dir.isDirectory) return
         dir.listFiles()?.forEach { file ->
             if (file.isDirectory) {
-                traverseAndCompile(file, logCallback)
+                traverseAndCompile(file, baseTryLoopTransferAbi)
             } else if (file.isLua) {
                 logCallback("Compiling ${file.name}")
-                CompileUtil.dump(file)
+                CompileUtil.dump(file, baseTryLoopTransferAbi)
             }
         }
     }
