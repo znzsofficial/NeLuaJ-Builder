@@ -8,6 +8,7 @@ import com.nekolaska.Builder.R
 import com.nekolaska.Builder.databinding.FragmentPermissionBinding
 import com.nekolaska.MainActivity
 import com.nekolaska.base.ProviderFragment
+import com.nekolaska.ktx.view.applyNavigationBarPadding
 import com.nekolaska.ktx.view.onClick
 
 
@@ -31,6 +32,7 @@ class NeedPermissionFragment : ProviderFragment() {
 
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
         super.onViewCreated(view, savedInstanceState)
+        view.applyNavigationBarPadding(view)
         binding.grantButton.onClick {
             activity<MainActivity> {
                 requestForStoragePermissions()

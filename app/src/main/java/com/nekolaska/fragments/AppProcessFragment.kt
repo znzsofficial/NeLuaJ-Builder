@@ -5,9 +5,6 @@ import android.os.Bundle
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
-import androidx.core.view.ViewCompat
-import androidx.core.view.WindowInsetsCompat
-import androidx.core.view.updatePadding
 import coil3.load
 import com.nekolaska.Builder.R
 import com.nekolaska.Builder.databinding.FragmentProcessBinding
@@ -15,6 +12,7 @@ import com.nekolaska.MainActivity
 import com.nekolaska.base.ProviderFragment
 import com.nekolaska.data.BuildOptions
 import com.nekolaska.data.ProjectItem
+import com.nekolaska.ktx.view.applyNavigationBarPadding
 import com.nekolaska.ktx.view.onClick
 
 class AppProcessFragment : ProviderFragment() {
@@ -73,7 +71,7 @@ class AppProcessFragment : ProviderFragment() {
 
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
         super.onViewCreated(view, savedInstanceState)
-        applyBottomBarInsets()
+        view.applyNavigationBarPadding(binding.bottomActions, binding.contentScroll)
 
         // 绑定顶部工程概览卡片
         val args = requireArguments()
@@ -121,18 +119,6 @@ class AppProcessFragment : ProviderFragment() {
             val basePackage = mainActivity.selectedBasePackage()
             mainActivity.setFragment(BuildExecutingFragment.newInstance(project, options, basePackage))
         }
-    }
-
-    private fun applyBottomBarInsets() {
-        val scrollPadding = binding.contentScroll.paddingBottom
-        val barPadding = binding.bottomBar.paddingBottom
-        ViewCompat.setOnApplyWindowInsetsListener(binding.bottomBar) { bar, insets ->
-            val bars = insets.getInsets(WindowInsetsCompat.Type.systemBars())
-            bar.updatePadding(bottom = barPadding + bars.bottom)
-            binding.contentScroll.updatePadding(bottom = scrollPadding + bars.bottom)
-            insets
-        }
-        ViewCompat.requestApplyInsets(binding.bottomBar)
     }
 
     override fun onDestroyView() {

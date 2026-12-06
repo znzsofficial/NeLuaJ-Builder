@@ -8,9 +8,6 @@ import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
 import androidx.appcompat.app.AlertDialog
-import androidx.core.view.ViewCompat
-import androidx.core.view.WindowInsetsCompat
-import androidx.core.view.updatePadding
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import coil3.load
@@ -30,6 +27,7 @@ import com.nekolaska.dialog.PermissionDialog
 import com.nekolaska.ktx.context.alertDialog
 import com.nekolaska.ktx.dialog.negativeButton
 import com.nekolaska.ktx.dialog.positiveButton
+import com.nekolaska.ktx.view.applyNavigationBarPadding
 import com.nekolaska.ktx.view.onClick
 import com.nekolaska.utils.PermissionHelper
 import com.nekolaska.utils.Toaster
@@ -137,7 +135,7 @@ class ProjectDetailFragment : ProviderFragment() {
 
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
         super.onViewCreated(view, savedInstanceState)
-        applyBottomBarInsets()
+        view.applyNavigationBarPadding(binding.bottomActions, binding.contentScroll)
 
         // 顶部项目卡片
         binding.projectDirName.text = project.file.name
@@ -268,18 +266,6 @@ class ProjectDetailFragment : ProviderFragment() {
         notice = requireContext().alertDialog(getString(title), "$detail\n\n$location") {
             positiveButton(android.R.string.ok) { it.dismiss() }
         }
-    }
-
-    private fun applyBottomBarInsets() {
-        val scrollPadding = binding.contentScroll.paddingBottom
-        val barPadding = binding.bottomBar.paddingBottom
-        ViewCompat.setOnApplyWindowInsetsListener(binding.bottomBar) { bar, insets ->
-            val bars = insets.getInsets(WindowInsetsCompat.Type.systemBars())
-            bar.updatePadding(bottom = barPadding + bars.bottom)
-            binding.contentScroll.updatePadding(bottom = scrollPadding + bars.bottom)
-            insets
-        }
-        ViewCompat.requestApplyInsets(binding.bottomBar)
     }
 
     override fun onDestroyView() {
