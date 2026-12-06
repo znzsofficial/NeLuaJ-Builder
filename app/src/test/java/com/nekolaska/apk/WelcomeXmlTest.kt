@@ -2,6 +2,7 @@ package com.nekolaska.apk
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.File
@@ -67,16 +68,35 @@ class WelcomeXmlTest {
     fun applyOverwritesDecodedWelcomeXml() {
         val project = tempDir()
         val resources = tempDir()
-        val welcome = resources.resolve("package_1/res/drawable-v23/welcome.xml")
+        val res = resources.resolve("package_7/res")
+        val welcome = res.resolve("drawable-v23/welcome.xml")
+        val otherPackage = resources.resolve("package_1/res/drawable/welcome.xml")
         welcome.parentFile!!.mkdirs()
+        otherPackage.parentFile!!.mkdirs()
         welcome.writeText("old")
+        otherPackage.writeText("untouched")
         project.resolve("welcome.lua").writeText("return { icon = false, background = \"#ABCDEF\" }\n")
 
-        WelcomeXml.apply(project, resources)
+        WelcomeXml.apply(project, res)
 
         val written = welcome.readText()
         assertTrue(written.contains("#ABCDEF"))
         assertFalse(written.contains("@drawable/icon"))
+        assertEquals("untouched", otherPackage.readText())
+    }
+
+    @Test
+    fun applyRejectsMissingDrawableBeforeWritingSplashAssets() {
+        val project = tempDir()
+        val res = tempDir()
+        val nodpi = res.resolve("drawable-nodpi").apply { mkdirs() }
+        val slot = nodpi.resolve("welcome_image.png").apply { writeText("unchanged") }
+        project.resolve("welcome.png").writeText("project image")
+        project.resolve("welcome.lua").writeText("return { image = 'welcome.png' }")
+
+        val error = assertThrows(IllegalArgumentException::class.java) { WelcomeXml.apply(project, res) }
+        assertTrue(error.message.orEmpty().contains("@drawable/welcome"))
+        assertEquals("unchanged", slot.readText())
     }
 
     @Test
@@ -143,17 +163,18 @@ class WelcomeXmlTest {
     @Test
     fun customImageOverwritesNodpiSlot() {
         val project = tempDir()
-        val resources = tempDir()
-        val nodpi = resources.resolve("package_1/res/drawable-nodpi")
-        val drawable = resources.resolve("package_1/res/drawable")
+        val res = tempDir()
+        val nodpi = res.resolve("drawable-nodpi")
+        val drawable = res.resolve("drawable")
         nodpi.mkdirs()
         drawable.mkdirs()
         nodpi.resolve("welcome_image.png").writeBytes(byteArrayOf(0))
         drawable.resolve("icon.png").writeBytes(byteArrayOf(9))
+        drawable.resolve("welcome.xml").writeText("old")
         project.resolve("welcome.png").writeBytes(byteArrayOf(4, 5))
         project.resolve("welcome.lua").writeText("return { image = \"welcome.png\" }\n")
 
-        WelcomeXml.apply(project, resources)
+        WelcomeXml.apply(project, res)
 
         assertTrue(nodpi.resolve("welcome_image.png").readBytes().contentEquals(byteArrayOf(4, 5)))
         assertFalse(drawable.resolve("welcome_image.png").exists())

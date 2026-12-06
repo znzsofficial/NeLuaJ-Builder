@@ -7,37 +7,51 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import java.io.File
-import java.io.IOException
+import java.nio.file.Files
 
 /** Coordinates APKEditor state and owns all temporary build directories. */
 internal object BuildWorkspace {
     val mutex = Mutex()
+    private val active = mutableSetOf<File>()
 
-    fun create(context: Context): File {
-        val root = context.cacheDir.resolve("apk_builds").mkdirsIfNotExists()
-        val marker = File.createTempFile("build-", ".tmp", root)
-        if (!marker.delete() || !marker.mkdir()) {
-            marker.deleteRecursively()
-            throw IOException("Cannot create build workspace in ${root.absolutePath}")
-        }
-        return marker
+    fun create(context: Context): File = synchronized(active) {
+        val root = root(context).mkdirsIfNotExists()
+        Files.createTempDirectory(root.toPath(), "build-").toFile().also { active.add(it) }
     }
 
-    fun decompileCache(context: Context): File =
-        context.cacheDir.resolve("apk_decompile_cache")
+    fun release(workspace: File): Boolean {
+        try {
+            return workspace.deleteRecursively()
+        } finally {
+            synchronized(active) { active.remove(workspace) }
+        }
+    }
 
-    fun decompileCacheMarker(context: Context): File =
-        context.cacheDir.resolve("apk_decompile_cache.marker")
+    private fun root(context: Context): File = context.cacheDir.resolve("apk_builds")
+
+    fun decompileCache(cacheRoot: File): File =
+        cacheRoot.resolve("apk_decompile_cache")
+
+    fun decompileCacheMarker(cacheRoot: File): File =
+        cacheRoot.resolve("apk_decompile_cache.marker")
 
     suspend fun clearCaches(context: Context): Boolean = mutex.withLock {
         withContext(Dispatchers.IO) {
-            listOf(
+            val cacheCleared = listOf(
                 context.cacheDir.resolve("apk"),
                 context.cacheDir.resolve("apk_editor"),
-                context.cacheDir.resolve("apk_builds"),
-                decompileCache(context),
-                decompileCacheMarker(context)
+                decompileCache(context.cacheDir),
+                decompileCacheMarker(context.cacheDir)
             ).all { !it.exists() || it.deleteRecursively() }
+            val workspacesCleared = synchronized(active) {
+                val builds = root(context)
+                if (active.isEmpty()) {
+                    !builds.exists() || builds.deleteRecursively()
+                } else {
+                    builds.listFiles()?.filterNot(active::contains)?.all(File::deleteRecursively) == true
+                }
+            }
+            cacheCleared && workspacesCleared
         }
     }
 }

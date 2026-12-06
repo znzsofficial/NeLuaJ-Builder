@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="title_storage_access">ストレージへのアクセス</string>
+    <string name="title_projects">プロジェクト</string>
+    <string name="title_project_settings">プロジェクト設定</string>
+    <string name="title_build_options">ビルドオプション</string>
+    <string name="title_build">APK をビルド</string>
+    <string name="build_history_title">ビルド履歴</string>
+
+    <string name="clear_cache">キャッシュを削除</string>
+    <string name="modify_base">ベースアプリの設定</string>
+    <string name="sign_config">署名設定</string>
+    <string name="sign_export_key">署名鍵をエクスポート</string>
+    <string name="sign_import_key">JKS をインポート…</string>
+    <string name="ask_clear_cache">キャッシュを削除しますか？</string>
+    <string name="ask_modify_base">ビルドに使用するベースアプリのパッケージ名を設定します</string>
+
+    <string name="need_permission">Lua プロジェクトの読み取りと APK の保存には、ストレージへのアクセスが必要です</string>
+    <string name="grant">許可する</string>
+    <string name="next">次へ</string>
+</resources>

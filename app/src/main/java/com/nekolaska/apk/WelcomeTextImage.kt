@@ -2,9 +2,10 @@ package com.nekolaska.apk
 
 import android.graphics.Bitmap
 import android.graphics.Canvas
-import android.graphics.Color
 import android.graphics.Paint
 import android.graphics.Typeface
+import androidx.core.graphics.createBitmap
+import androidx.core.graphics.toColorInt
 import java.io.File
 import java.io.FileOutputStream
 import kotlin.math.ceil
@@ -18,7 +19,7 @@ internal class WelcomeTextImage(
         val scale = density.coerceAtLeast(1f)
         val pixels = textSize.removeSuffix("sp").toFloat() * scale * fontScale.coerceAtLeast(1f)
         val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = Color.parseColor(textColor)
+            color = textColor.toColorInt()
             this.textSize = pixels
             typeface = Typeface.DEFAULT
         }
@@ -28,7 +29,7 @@ internal class WelcomeTextImage(
         val pad = ceil(4f * scale).toInt()
         val width = ceil(lines.maxOf { paint.measureText(it) }).toInt() + pad * 2
         val height = lineHeight * lines.size + pad * 2
-        val bitmap = Bitmap.createBitmap(width.coerceAtLeast(1), height.coerceAtLeast(1), Bitmap.Config.ARGB_8888)
+        val bitmap = createBitmap(width.coerceAtLeast(1), height.coerceAtLeast(1))
         val canvas = Canvas(bitmap)
         var baseline = pad - metrics.ascent
         lines.forEach { line ->

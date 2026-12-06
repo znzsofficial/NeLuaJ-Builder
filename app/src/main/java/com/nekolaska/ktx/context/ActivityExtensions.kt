@@ -3,10 +3,7 @@ package com.nekolaska.ktx.context
 import android.app.Activity
 import android.content.Context
 import android.content.Intent
-import android.view.View
 import androidx.core.app.ActivityCompat
-import androidx.viewbinding.ViewBinding
-import com.nekolaska.utils.Toaster
 
 @Suppress("NOTHING_TO_INLINE")
 inline fun Activity.requestPermissionsCompat(requestCode: Int, vararg permissions: String) =

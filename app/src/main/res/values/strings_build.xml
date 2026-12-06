@@ -1,0 +1,42 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="build_review_action">Review Build</string>
+    <string name="build_review_title">Review build inputs</string>
+    <string name="build_confirm_action">Confirm &amp; Build</string>
+    <string name="build_frozen_inputs_hint">This build uses the copies shown here. To include later project edits or runtime changes, cancel and review again.</string>
+    <string name="build_base_runtime">Base runtime</string>
+    <string name="build_project_assets">Project assets</string>
+    <string name="build_package_version">%1$s\n%2$s (%3$s)</string>
+    <string name="build_no_version_name">No version name</string>
+    <string name="build_project_icon">Icon: project icon.png</string>
+    <string name="build_base_icon">Icon: base runtime</string>
+    <string name="build_project_welcome">Welcome screen: project welcome.lua</string>
+    <string name="build_base_welcome">Welcome screen: base runtime</string>
+    <string name="build_lua_bytecode">Lua: precompiled bytecode</string>
+    <string name="build_lua_as_is">Lua: copy as-is</string>
+    <string name="build_certificate_fingerprint">Certificate SHA-256:\n%1$s</string>
+    <string name="build_check_inputs">Preparing build inputs</string>
+    <string name="build_check_lua">Checking Lua compatibility and preparing bytecode</string>
+    <string name="build_check_lua_as_is">Checking Lua compatibility for unchanged assets</string>
+    <string name="build_sign_and_verify">Sign &amp; verify APK</string>
+    <string name="build_progress_steps">%1$d / %2$d</string>
+    <string name="build_cancelling">Cancelling and cleaning up…</string>
+    <string name="build_retry_preflight">Retry with the same options</string>
+    <string name="build_edit_options">Back to options</string>
+    <string name="build_review_interrupted">This attempt was interrupted. Retry to review fresh inputs.</string>
+    <string name="build_error_base_missing">The selected base runtime is not installed: %1$s</string>
+    <string name="build_error_base_split">The selected runtime uses split APKs: %1$s. Choose a standalone base APK.</string>
+    <string name="build_error_base_source">Cannot read the APK for the installed runtime: %1$s</string>
+    <string name="build_error_base_changed">The copied APK does not match the installed runtime: %1$s. Review the inputs again.</string>
+    <string name="build_error_main_lua_missing">The project needs a root-level main.lua to launch. Use that name for the entry script, even when it is precompiled.</string>
+    <string name="build_error_init_return_table">This base runtime cannot read the table returned by init.lua. Choose a newer base APK or use top-level assignments in init.lua.</string>
+    <string name="build_error_init_bom">This base runtime cannot read init.lua with a UTF-8 BOM. Choose a newer base APK or enable Lua precompilation.</string>
+    <string name="build_error_snapshot_changed">The prepared base APK changed. Review fresh inputs before building.</string>
+    <string name="build_error_signer_changed">The signing identity changed. Retry to review the current certificate.</string>
+    <string name="build_error_no_signature">Select at least one APK signing scheme (V1, V2 or V3).</string>
+    <string name="build_error_v4_needs_apk_signature">Select V2 or V3 to use V4 signing.</string>
+    <string name="build_error_signature_min_sdk">The selected signatures do not support the project’s minimum Android API (%1$d). Enable a compatible signing scheme.</string>
+    <string name="build_error_signature_target_sdk">The project targets Android API %1$d and needs a V2 or V3 signature.</string>
+    <string name="build_error_cleanup">Could not remove the private build workspace.</string>
+    <string name="build_error_cancel_cleanup">The build was cancelled, but cleanup did not finish. Check the build log.</string>
+</resources>

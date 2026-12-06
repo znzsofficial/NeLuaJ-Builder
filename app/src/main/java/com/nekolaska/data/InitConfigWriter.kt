@@ -1,226 +1,238 @@
 package com.nekolaska.data
 
-import com.nekolaska.ktx.io.LuaAssignment
-import com.nekolaska.ktx.io.LuaConfigParser
+import com.nekolaska.ktx.io.LuaConfig
+import com.nekolaska.ktx.io.LuaLiteral
+import com.nekolaska.ktx.io.LuaTableEntry
+import com.nekolaska.ktx.io.LuaTableRange
+import com.nekolaska.ktx.io.LuaValueRange
 
-/** Rewrites only parsed literal ranges and preserves all surrounding Lua source. */
+/** Rewrites only selected literal ranges and leaves surrounding Lua source intact. */
 internal object InitConfigWriter {
-    private data class Field(
-        val canonicalKey: String,
-        val aliases: Set<String>,
-        val value: (InitConfig, String) -> String
-    )
-
     private data class Edit(val start: Int, val end: Int, val replacement: String)
 
-    private val fields = listOf(
-        Field("app_name", setOf("app_name", "appname")) { config, _ -> quote(config.appName) },
-        Field("package_name", setOf("package_name")) { config, _ -> quote(config.packageName) },
-        Field("ver_name", setOf("ver_name", "version_name")) { config, _ -> quote(config.versionName) },
-        Field("ver_code", setOf("ver_code", "version_code")) { config, _ -> "\"${config.versionCode}\"" },
-        Field("min_sdk", setOf("min_sdk")) { config, _ -> "\"${config.minSDK}\"" },
-        Field("target_sdk", setOf("target_sdk")) { config, _ -> "\"${config.targetSDK}\"" },
-        Field("debug_mode", setOf("debug_mode", "debugmode")) { config, _ -> config.debuggable.toString() },
-        Field("NeLuaJ_Theme", setOf("NeLuaJ_Theme")) { config, _ -> quote(config.theme) },
-        Field("user_permission", setOf("user_permission")) { config, newline ->
-            formatPermissions(config.userPermission, newline)
-        }
-    )
-    private val managedKeys = fields.flatMapTo(mutableSetOf()) { it.aliases }
-
-    fun patch(raw: String, config: InitConfig): String {
-        if (raw.isBlank()) return build(config)
-
-        val document = LuaConfigParser.parse(raw)
-        val unsafeKeys = document.unsupportedKeys.intersect(managedKeys)
-        require(unsafeKeys.isEmpty()) {
-            "Cannot safely update computed config fields: ${unsafeKeys.joinToString()}"
-        }
-
+    internal fun writeRanges(
+        raw: String,
+        syntax: LuaConfig,
+        previous: ProjectInitValues,
+        next: ProjectInitValues
+    ): String {
         val edits = mutableListOf<Edit>()
-        val missing = mutableListOf<Field>()
+        val missing = mutableListOf<String>()
         val newline = newlineOf(raw)
-        fields.forEach { field ->
-            val matches = document.assignments.filter { it.key in field.aliases }
-            if (matches.isEmpty()) {
-                missing += field
-            } else {
-                matches.forEach { assignment ->
-                    edits += Edit(
-                        assignment.valueStart,
-                        assignment.valueEnd,
-                        render(field, config, raw, assignment, newline)
-                    )
-                }
+
+        for (field in InitField.entries) {
+            if (field.readValue(previous) == field.readValue(next)) continue
+
+            val active = field.active(syntax)
+            val canonical = syntax.assignment(field.key)
+            val alias = field.alias?.let(syntax::assignment)
+            val neLuaJThemeAlias = (alias?.value?.literal as? LuaLiteral.StringValue)?.value
+                ?.takeIf { field == InitField.THEME && it.startsWith("Theme_NeLuaJ_") }
+            val assignment = when {
+                field != InitField.THEME -> active ?: canonical ?: alias
+                neLuaJThemeAlias != null && active == alias -> alias
+                else -> canonical
             }
-        }
-        if (document.string("theme")?.startsWith("Theme_NeLuaJ_") == true) {
-            document.assignments.filter { it.key == "theme" }.forEach { assignment ->
-                edits += Edit(assignment.valueStart, assignment.valueEnd, quote(config.theme))
+
+            if (assignment == null) {
+                missing += "${field.key} = ${render(field, next)}"
+            } else {
+                editValue(edits, raw, assignment.value, field, next, newline)
+            }
+            if (alias != null && alias != assignment && neLuaJThemeAlias != null && neLuaJThemeAlias != next.theme) {
+                editValue(edits, raw, alias.value, field, next, newline)
             }
         }
 
         if (missing.isNotEmpty()) {
-            val appendPosition = document.appendPosition
-                ?: throw IllegalArgumentException("init.lua has no safe location for missing fields")
-            val table = document.returnedTable
+            val table = syntax.returnedTable
             if (table == null) {
-                edits += Edit(
-                    appendPosition,
-                    appendPosition,
-                    formatGlobalAppend(raw, missing, config, newline)
-                )
+                val indent = syntax.assignments.firstOrNull()?.let { leadingIndent(raw, it.keyStart) }.orEmpty()
+                val prefix = if (raw.isEmpty() || raw == "\uFEFF" || raw.last() in "\r\n") "" else newline
+                val text = missing.joinToString(newline, prefix = prefix, postfix = newline) { indent + it }
+                edits += Edit(raw.length, raw.length, text)
             } else {
-                var insertion = formatTableAppend(
-                    raw,
-                    document.assignments,
-                    missing,
-                    config,
-                    newline,
-                    table
-                )
-                if (table.hasEntries && !table.hasTrailingSeparator) {
-                    val lastEnd = table.lastEntryEnd
-                        ?: throw IllegalArgumentException("Cannot locate the last table field")
-                    if (lastEnd == insertion.first) {
-                        insertion = insertion.first to ",${insertion.second}"
-                    } else {
-                        edits += Edit(lastEnd, lastEnd, ",")
-                    }
-                }
-                edits += Edit(insertion.first, insertion.first, insertion.second)
+                appendToTable(edits, raw, table, table.entries.lastOrNull(), missing, newline)
             }
         }
 
-        val updated = edits
-            .sortedWith(compareByDescending<Edit> { it.start }.thenByDescending { it.end })
-            .fold(raw) { text, edit -> text.replaceRange(edit.start, edit.end, edit.replacement) }
-        verify(updated, config)
-        return updated
+        return buildString {
+            var cursor = 0
+            for (edit in edits.sortedWith(compareBy<Edit> { it.start }.thenBy { it.end })) {
+                check(edit.start >= cursor) { "Overlapping init.lua edits" }
+                append(raw, cursor, edit.start)
+                append(edit.replacement)
+                cursor = edit.end
+            }
+            append(raw, cursor, raw.length)
+        }
     }
 
-    private fun formatGlobalAppend(
+    private fun editValue(
+        edits: MutableList<Edit>,
         raw: String,
-        missing: List<Field>,
-        config: InitConfig,
+        value: LuaValueRange,
+        field: InitField,
+        config: ProjectInitValues,
         newline: String
-    ): String {
-        val prefix = if (raw.endsWith("\n") || raw.endsWith("\r")) "" else newline
-        return prefix + missing.joinToString(newline, postfix = newline) {
-            "${it.canonicalKey} = ${value(it, config, newline)}"
+    ) {
+        when (val literal = value.literal) {
+            is LuaLiteral.TableValue -> {
+                editPermissions(edits, raw, literal.range, config.userPermission, newline)
+                return
+            }
+            is LuaLiteral.NumberValue -> {
+                // Keep any whitespace or comment between an old unary minus and its numeral.
+                if (literal.raw.startsWith('-')) {
+                    val digitsStart = value.end - (literal.raw.length - 1)
+                    edits += Edit(value.start, value.start + 1, "")
+                    edits += Edit(digitsStart, value.end, render(field, config, bareNumber = true))
+                    return
+                }
+            }
+            else -> Unit
+        }
+        val replacement = render(field, config, quoteAt(raw, value.start), value.literal is LuaLiteral.NumberValue)
+        edits += Edit(value.start, value.end, replacement)
+    }
+
+    private fun render(field: InitField, config: ProjectInitValues, delimiter: Char = '"', bareNumber: Boolean = false): String {
+        if (field == InitField.PERMISSIONS) {
+            return if (config.userPermission.isEmpty()) "{}" else {
+                config.userPermission.joinToString(", ", prefix = "{ ", postfix = " }") { quote(it) }
+            }
+        }
+        return when (val value = field.readValue(config)) {
+            is String -> quote(value, delimiter)
+            is Int -> if (bareNumber) value.toString() else quote(value.toString(), delimiter)
+            is Boolean -> value.toString()
+            else -> error("Unsupported init.lua field: ${field.key}")
         }
     }
 
-    private fun formatTableAppend(
+    private fun editPermissions(
+        edits: MutableList<Edit>,
         raw: String,
-        assignments: List<LuaAssignment>,
-        missing: List<Field>,
-        config: InitConfig,
-        newline: String,
-        table: com.nekolaska.ktx.io.LuaTableRange
-    ): Pair<Int, String> {
-        val closeLineStart = raw.lastIndexOfAny(charArrayOf('\r', '\n'), table.closeStart - 1) + 1
-        val multiline = raw.substring(table.openStart, table.closeStart)
-            .any { it == '\r' || it == '\n' }
+        table: LuaTableRange,
+        wanted: List<String>,
+        newline: String
+    ) {
+        val desiredPositions = wanted.withIndex().associate { (index, permission) -> permission to index }
+        val entries = table.entries
+        var oldStart = 0
+        var newStart = 0
+        var lastKept: LuaTableEntry? = null
 
-        if (multiline) {
-            val closePrefix = raw.substring(closeLineStart, table.closeStart)
-            if (!closePrefix.isBlank()) {
-                val text = missing.joinToString(" ", prefix = " ", postfix = " ") {
-                    "${it.canonicalKey} = ${value(it, config, newline)},"
-                }
-                return table.closeStart to text
+        fun editGap(oldEnd: Int, newEnd: Int, before: LuaTableEntry?) {
+            val reused = minOf(oldEnd - oldStart, newEnd - newStart)
+            for (offset in 0 until reused) {
+                val entry = entries[oldStart + offset]
+                val value = entry.value
+                val replacement = quote(wanted[newStart + offset], quoteAt(raw, value.start))
+                edits += Edit(value.start, value.end, replacement)
+                lastKept = entry
             }
-            val closeIndent = closePrefix.takeWhile { it == ' ' || it == '\t' }
-            val indent = assignments.firstOrNull()?.let { leadingIndent(raw, it.valueStart) }
-                ?.takeIf { it.isNotEmpty() }
+            for (index in oldStart + reused until oldEnd) {
+                val entry = entries[index]
+                edits += Edit(entry.value.start, entry.value.end, "")
+                entry.separator?.let { edits += Edit(it.start, it.start + it.text.length, "") }
+            }
+            if (newStart + reused == newEnd) return
+
+            val added = wanted.subList(newStart + reused, newEnd)
+            val style = before?.value ?: lastKept?.value
+            val delimiter = style?.let { quoteAt(raw, it.start) } ?: '"'
+            val literals = added.map { quote(it, delimiter) }
+            if (before == null) {
+                appendToTable(edits, raw, table, lastKept, literals, newline)
+            } else {
+                val position = before.value.start
+                val indent = ownLineIndent(raw, position, table.openStart)
+                val gap = if (indent == null) " " else newline + indent
+                val suffix = tableSeparator(table) + gap
+                edits += Edit(position, position, literals.joinToString(suffix, postfix = suffix))
+            }
+        }
+
+        // Keep existing spellings in the requested order where possible. Use the gaps for
+        // renamed, removed, or added entries, without consuming comments or whitespace.
+        for ((index, entry) in entries.withIndex()) {
+            val spelling = (entry.value.literal as LuaLiteral.StringValue).value
+            val desired = desiredPositions[InitConfigContract.normalizePermission(spelling) ?: spelling] ?: continue
+            if (desired < newStart) continue
+            editGap(index, desired, entry)
+            lastKept = entry
+            oldStart = index + 1
+            newStart = desired + 1
+        }
+        editGap(entries.size, wanted.size, before = null)
+    }
+
+    private fun appendToTable(
+        edits: MutableList<Edit>,
+        raw: String,
+        table: LuaTableRange,
+        last: LuaTableEntry?,
+        fields: List<String>,
+        newline: String
+    ) {
+        val separator = tableSeparator(table)
+        val trailing = if (last?.separator != null) separator else ""
+        if (last != null && last.separator == null) {
+            edits += Edit(last.value.end, last.value.end, separator)
+        }
+
+        val closeIndent = ownLineIndent(raw, table.closeStart, table.openStart)
+        if (closeIndent == null) {
+            val prefix = if (raw[table.closeStart - 1].isWhitespace()) "" else " "
+            val text = fields.joinToString("$separator ", prefix = prefix, postfix = "$trailing ")
+            edits += Edit(table.closeStart, table.closeStart, text)
+        } else {
+            val first = table.entries.firstOrNull()
+            val indent = first?.let { ownLineIndent(raw, (it.key ?: it.value).start, table.openStart) }
                 ?: closeIndent + "  "
-            val text = missing.joinToString(newline, postfix = newline) {
-                "$indent${it.canonicalKey} = ${value(it, config, newline, indent)},"
-            }
-            return closeLineStart to text
+            val position = table.closeStart - closeIndent.length
+            val text = fields.joinToString("$separator$newline", postfix = trailing + newline) { indent + it }
+            edits += Edit(position, position, text)
         }
-
-        val text = missing.joinToString(" ", prefix = " ", postfix = " ") {
-            "${it.canonicalKey} = ${value(it, config, newline)},"
-        }
-        return table.closeStart to text
     }
 
-    private fun render(
-        field: Field,
-        config: InitConfig,
-        raw: String,
-        assignment: LuaAssignment,
-        newline: String
-    ): String {
-        val indent = leadingIndent(raw, assignment.valueStart)
-        return value(field, config, newline, indent)
+    private fun tableSeparator(table: LuaTableRange): String =
+        table.entries.lastOrNull { it.separator != null }?.separator?.text ?: ","
+
+    private fun quoteAt(raw: String, position: Int): Char = if (raw[position] == '\'') '\'' else '"'
+
+    private fun ownLineIndent(raw: String, position: Int, after: Int): String? {
+        val start = lineStart(raw, position)
+        if (start <= after) return null
+        return raw.substring(start, position).takeIf { prefix -> prefix.all { it == ' ' || it == '\t' } }
     }
 
-    private fun value(
-        field: Field,
-        config: InitConfig,
-        newline: String,
-        indent: String = ""
-    ): String = if (field.canonicalKey == "user_permission") {
-        formatPermissions(config.userPermission, newline, indent)
-    } else {
-        field.value(config, newline)
+    private fun leadingIndent(raw: String, position: Int): String =
+        raw.substring(lineStart(raw, position), position).removePrefix("\uFEFF").takeWhile { it == ' ' || it == '\t' }
+
+    private fun lineStart(raw: String, position: Int): Int = raw.lastIndexOfAny(charArrayOf('\r', '\n'), position - 1) + 1
+
+    private fun newlineOf(raw: String): String {
+        val first = raw.indexOfAny(charArrayOf('\r', '\n'))
+        if (first < 0) return "\n"
+        val char = raw[first]
+        val next = raw.getOrNull(first + 1)
+        return if ((next == '\r' || next == '\n') && next != char) "$char$next" else char.toString()
     }
 
-    private fun leadingIndent(raw: String, position: Int): String {
-        val lineStart = raw.lastIndexOfAny(charArrayOf('\r', '\n'), position - 1) + 1
-        return raw.substring(lineStart, position).takeWhile { it == ' ' || it == '\t' }
-    }
-
-    private fun verify(updated: String, config: InitConfig) {
-        val parsed = LuaConfigParser.parse(updated)
-        require(parsed.string("app_name", "appname") == config.appName)
-        require(parsed.string("package_name") == config.packageName)
-        require(parsed.string("ver_name", "version_name") == config.versionName)
-        require(parsed.int("ver_code", "version_code") == config.versionCode)
-        require(parsed.int("min_sdk") == config.minSDK)
-        require(parsed.int("target_sdk") == config.targetSDK)
-        require(parsed.boolean("debug_mode", "debugmode") == config.debuggable)
-        require(parsed.string("NeLuaJ_Theme") == config.theme)
-        require(parsed.stringList("user_permission") == config.userPermission.distinct())
-    }
-
-    private fun build(config: InitConfig): String = fields.joinToString("\n", postfix = "\n") {
-        "${it.canonicalKey} = ${value(it, config, "\n")}"
-    }
-
-    private fun newlineOf(raw: String) = if (raw.contains("\r\n")) "\r\n" else "\n"
-
-    private fun formatPermissions(
-        permissions: List<String>,
-        newline: String,
-        indent: String = ""
-    ): String = buildString {
-        append('{')
-        if (permissions.isNotEmpty()) {
-            append(newline)
-            permissions.distinct().forEach {
-                append(indent).append("  ").append(quote(it)).append(',').append(newline)
-            }
-            append(indent)
-        }
-        append('}')
-    }
-
-    private fun quote(value: String): String = buildString {
-        append('"')
-        value.forEach { char ->
+    private fun quote(value: String, delimiter: Char = '"'): String = buildString {
+        append(delimiter)
+        for (char in value) {
             when (char) {
-                '\\' -> append("\\\\")
-                '"' -> append("\\\"")
+                delimiter, '\\' -> append('\\').append(char)
                 '\n' -> append("\\n")
                 '\r' -> append("\\r")
                 '\t' -> append("\\t")
+                in '\u0000'..'\u001f', '\u007f' -> append('\\').append(char.code.toString().padStart(3, '0'))
                 else -> append(char)
             }
         }
-        append('"')
+        append(delimiter)
     }
 }

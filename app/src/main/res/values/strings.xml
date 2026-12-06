@@ -8,6 +8,12 @@
     <string name="error_no_init_lua">init.lua not found</string>
     <string name="error_project_not_found">Project directory not found</string>
     <string name="error_invalid_config">Project configuration is invalid</string>
+    <string name="config_open_in_ide">Open %1$s in the IDE to inspect the reported field or line.</string>
+    <string name="config_changed_title">init.lua changed</string>
+    <string name="config_changed_message">init.lua changed on disk after you opened it. Reload the file before saving or building. Reloading discards your unsaved edits.</string>
+    <string name="config_save_busy">Project settings are being saved elsewhere. Try again in a moment.</string>
+    <string name="config_keep_editing">Keep editing</string>
+    <string name="config_reload_discard">Discard edits &amp; reload</string>
     <string name="no_permissions">No permissions</string>
     <string name="error_required">Required</string>
     <string name="error_invalid_app_name">Enter a name without path separators</string>

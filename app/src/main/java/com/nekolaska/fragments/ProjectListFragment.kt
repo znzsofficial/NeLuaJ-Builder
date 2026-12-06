@@ -1,6 +1,5 @@
 package com.nekolaska.fragments
 
-import android.content.Context
 import android.os.Bundle
 import android.os.Environment
 import android.view.LayoutInflater
@@ -11,7 +10,7 @@ import com.nekolaska.Builder.databinding.FragmentProjectListBinding
 import com.nekolaska.MainActivity
 import com.nekolaska.adapter.ProjectListAdapter
 import com.nekolaska.base.ProviderFragment
-import com.nekolaska.data.InitConfig
+import com.nekolaska.data.InitConfigContract
 import com.nekolaska.data.ProjectItem
 import com.nekolaska.ktx.io.getChild
 import com.nekolaska.ktx.view.fastScroller
@@ -43,18 +42,18 @@ class ProjectListFragment : ProviderFragment() {
 
     override fun onResume() {
         super.onResume()
-        activity?.title = "Projects"
+        activity?.setTitle(R.string.title_projects)
         refreshList()
     }
 
     private fun refreshList() {
         if (_binding == null) return
         refreshJob?.cancel()
-        val appContext = requireContext().applicationContext
+        val directoryLabel = getString(R.string.directory)
         refreshJob = viewLifecycleOwner.lifecycleScope.launch {
             val projects = withContext(Dispatchers.IO) {
                 if (!projectFile.exists() && !projectFile.mkdirs()) return@withContext emptyList()
-                projectFile.getProjectList(appContext)
+                projectFile.getProjectList(directoryLabel)
             }
             if (_binding == null) return@launch
             binding.recyclerView.adapter = ProjectListAdapter(projects) {
@@ -85,18 +84,17 @@ class ProjectListFragment : ProviderFragment() {
         _binding = null
     }
 
-    private fun File.packageName(context: Context): String {
-        val initLuaFile = getChild("init.lua") ?: return R.string.directory.strRes()
-        if (!initLuaFile.isFile) return R.string.directory.strRes()
-        return runCatching {
-            InitConfig.parse(context, initLuaFile).packageName
-        }.getOrDefault(R.string.directory.strRes())
+    private fun File.packageName(directoryLabel: String): String {
+        val init = resolve("init.lua")
+        if (!init.isFile) return directoryLabel
+        return runCatching { InitConfigContract.literalIdentity(InitConfigContract.readSource(init)).second.orEmpty() }
+            .getOrNull()?.takeIf(String::isNotBlank) ?: directoryLabel
     }
 
-    private fun File.getProjectList(context: Context): List<ProjectItem> {
+    private fun File.getProjectList(directoryLabel: String): List<ProjectItem> {
         return listFiles()
             ?.filter(File::isDirectory)
-            ?.map { ProjectItem(it, it.getChild("icon.png")?.absolutePath, it.packageName(context)) }
+            ?.map { ProjectItem(it, it.getChild("icon.png")?.absolutePath, it.packageName(directoryLabel)) }
             ?: emptyList()
     }
 }

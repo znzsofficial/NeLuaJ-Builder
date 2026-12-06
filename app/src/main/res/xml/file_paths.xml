@@ -3,4 +3,7 @@
     <external-path
         name="lua_builds"
         path="LuaJ/Builds/" />
+    <cache-path
+        name="verified_history_apks"
+        path="history-apks/" />
 </paths>

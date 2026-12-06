@@ -458,7 +458,7 @@
                 style="@style/Widget.Material3.Button"
                 android:layout_width="match_parent"
                 android:layout_height="52dp"
-                android:text="@string/start"
+                android:text="@string/build_review_action"
                 app:cornerRadius="26dp"
                 app:icon="@drawable/build" />
         </LinearLayout>

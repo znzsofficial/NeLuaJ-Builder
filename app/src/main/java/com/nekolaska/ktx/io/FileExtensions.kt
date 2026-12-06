@@ -12,8 +12,6 @@ fun File.haveChild(name: String): Boolean = resolve(name).exists()
 val File.isLua: Boolean
     get() = name.endsWith(".lua", ignoreCase = true)
 
-internal fun File.loadLuaOrThrow(): LuaConfig = LuaConfigParser.parse(this)
-
 fun File.useBufferedSink(block: (BufferedSink) -> Unit) = sink().buffer().use(block)
 fun File.mkdirsIfNotExists() = apply {
     if (isDirectory) return@apply

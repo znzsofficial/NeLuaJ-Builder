@@ -4,6 +4,7 @@ import android.os.Bundle
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
+import com.nekolaska.Builder.R
 import com.nekolaska.Builder.databinding.FragmentPermissionBinding
 import com.nekolaska.MainActivity
 import com.nekolaska.base.ProviderFragment
@@ -25,7 +26,7 @@ class NeedPermissionFragment : ProviderFragment() {
 
     override fun onResume() {
         super.onResume()
-        activity?.title = "Permissions"
+        activity?.setTitle(R.string.title_storage_access)
     }
 
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {

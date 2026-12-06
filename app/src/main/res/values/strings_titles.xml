@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="title_storage_access">Storage access</string>
+    <string name="title_projects">Projects</string>
+    <string name="title_project_settings">Project settings</string>
+    <string name="title_build_options">Build options</string>
+    <string name="title_build">Build APK</string>
+</resources>

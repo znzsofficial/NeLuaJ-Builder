@@ -3,10 +3,8 @@ package com.nekolaska.dialog
 import android.app.Dialog
 import android.content.Context
 import android.graphics.Color.TRANSPARENT
-import android.graphics.drawable.ColorDrawable
-import androidx.core.view.isVisible
-import com.nekolaska.Builder.databinding.DialogProcessBinding
 import androidx.core.graphics.drawable.toDrawable
+import com.nekolaska.Builder.databinding.DialogProcessBinding
 
 class AppProcessDialog(context: Context) : Dialog(context) {
     private val binding = DialogProcessBinding.inflate(layoutInflater).apply {

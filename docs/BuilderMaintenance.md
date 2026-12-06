@@ -9,10 +9,12 @@
 - Builder applicationId / namespace：`com.nekolaska.Builder`
 - Builder 入口 Activity：`com.nekolaska.MainActivity`
 - 当前 Android 配置：`minSdk 26`、`targetSdk 37`、`compileSdk 37`
-- 当前工具链：Gradle daemon JDK 21、应用 Java/Kotlin toolchain 17、Gradle 9.5、AGP 9.3.1、Kotlin 2.4.10
+- 构建进程使用 JDK 21，应用 Java/Kotlin toolchain 为 17；具体 Gradle、AGP 和 Kotlin 版本以当前配置为准。
 - APKEditor 源码位于 `app/src/main/java/com/reandroid/apkeditor/`，当前基于 1.4.x 代码。
 
 版本号和工具链可能升级，因此修改前应以 `app/build.gradle.kts`、`gradle/libs.versions.toml` 和 `gradle/wrapper/gradle-wrapper.properties` 为准。
+
+存储授权、项目列表、项目配置、打包选项、打包进度和历史的标题跟随系统语言。标题和标题栏菜单提供简体中文、繁体中文、日文，默认资源为英语；项目名、路径、APK 等内容保持原样。新增页面时用 Android 字符串资源，勿在 Fragment 写固定标题。
 
 ## 2. NeLuaJ+ 到 Builder 的打开协议
 
@@ -36,7 +38,7 @@ Builder 接收端：
 - `app/src/main/AndroidManifest.xml` 声明公开的 `OPEN_PROJECT` intent-filter，并使用 `singleTop`。
 - `MainActivity.onNewIntent()` 处理 Builder 已运行时的新工程。
 - 待打开路径会跨 Activity 重建保存，并在存储权限返回后继续处理。
-- 连续到达多个 Intent 时只打开最新路径，旧异步任务不得清除或打开新请求。
+- 连续到达多个 Intent 时只打开最新路径，旧异步任务不清除新请求或显示旧路径错误。界面已保存时保留待办，等 Fragment 恢复后再打开。
 
 Builder 不会收到 Intent 后自动开始构建，只会进入对应的 `ProjectDetailFragment`。
 
@@ -65,14 +67,18 @@ Android 11 及以上使用 `MANAGE_EXTERNAL_STORAGE`；低版本使用读写外�
 
 ## 4. `init.lua` 安全模型
 
-Builder 不执行项目的 `init.lua`。不要恢复通过 LuaJ `loadfile` 或其他方式执行项目配置的实现，因为项目文件是不可信输入，执行配置可能运行任意 Lua/Java 代码。
+工程的 `init.lua` 是 IDE 与 Builder 配置的来源。项目列表、配置表单和打包预检均静态读取；表单和预检还会编译检查语法，编译过程不执行该文件。直接运行旧项目仍由本体运行时处理。
 
 核心文件：
 
 - `app/src/main/java/com/nekolaska/ktx/io/LuaConfig.kt`
 - `app/src/main/java/com/nekolaska/ktx/io/LuaConfigParser.kt`
-- `app/src/main/java/com/nekolaska/data/InitConfig.kt`
+- `app/src/main/java/com/nekolaska/data/InitConfigContract.kt`
 - `app/src/main/java/com/nekolaska/data/InitConfigWriter.kt`
+- `app/src/main/java/com/nekolaska/data/InitConfigFile.kt`：Builder 的表单基线、校验与条件保存。
+- `app/src/main/java/com/nekolaska/ktx/io/InitConfigLock.kt`：IDE 与 Builder 的共用保存锁。
+
+`LuaConfig`、`LuaConfigParser`、`InitConfigContract`、`InitConfigWriter` 与 `InitConfigLock` 在本体和 Builder 各保留一份相同的 Kotlin 源码，以便两个仓库可独立构建。解析、写回或加锁规则修改时同步对应文件，并用同一份工程配置串行验证两端。
 
 解析器只接受受限字面量：
 
@@ -82,11 +88,12 @@ Builder 不执行项目的 `init.lua`。不要恢复通过 LuaJ `loadfile` 或�
 - 有深度限制的字面量表
 - 普通全局赋值
 - `return { ... }` 配置表
+- 与受管配置无关的单变量标量 `local` 声明可保留；受管字段和 `_ENV` 的局部声明须在源码中处理。
 
 安全约束：
 
 - 配置最大 1 MiB、最多 100,000 个 token、表嵌套最大 16 层。
-- 受管字段使用计算表达式时应拒绝读取或保存，不能静默回退到默认值。
+- 受管字段使用计算表达式时，诊断指向字段和值所在的位置；缺失字段只提示字段名。设置页和预检不会以默认值代替算不出的值。
 - `user_permission` 必须是纯字符串数组，不接受布尔值、命名字段或计算表达式。
 - `return {}` 中未知的计算型自定义字段可以保留，但不得执行。
 - 不支持的结构应明确失败，不要猜测其语义。
@@ -105,40 +112,45 @@ NeLuaJ_Theme
 user_permission
 ```
 
-Legacy `theme` 仅在值为 `Theme_NeLuaJ_*` 时作为 NeLuaJ 主题兼容字段同步。平台主题或资源表达式应原样保留。
+首选字段有值时覆盖旧别名。包名必须明确配置；缺省应用名取工程目录名，版本为 `1.0`／`100`，最低／目标 SDK 为 `21`／`29`，调试关闭。未设 `NeLuaJ_Theme` 时可读取旧 `theme`；修改其他字段时保留平台主题。`INTERNET` 与 `android.permission.INTERNET` 等价，清单中只生成一次。自定义权限按完整名称处理。
 
 ### 精确写回
 
 `InitConfigWriter` 只替换解析得到的值范围，不应整文件重写。必须保留：
 
-- 注释和换行风格
+- 注释、换行风格和文件开头已有的 UTF-8 BOM
 - 未知字段与项目代码
 - 旧字段别名
 - 逗号和分号
 - 普通全局赋值或 `return {}` 的原结构
 
-写回后会再次解析并核对所有受管字段。任何验证失败都应保留原文件；`InitConfig.dumpToFile()` 通过临时文件和备份替换避免数据损坏。
+`ProjectInitValues` 是设置草稿和冻结预检共用的配置值。`InitConfigDocument.edit()` 只处理改过的字段，复解析一次并返回核对后的文档；App 和 Builder 用返回的源码检查语法、写盘。两端表单与 IDE 编辑器保存 `init.lua` 时，在同目录的 `.neluaj-init.lock` 文件锁内完成最后的版本比较和替换。锁文件保持稳定并从打包素材排除；忙或版本已变时保留当前输入。其他编辑器或旧版本不参与这把锁时，完整来源比较仍可发现已发生的修改，但不能提供跨进程的条件写入保证。
 
 ## 5. 构建流水线
 
-主要入口：`app/src/main/java/com/nekolaska/fragments/AppProcessFragment.kt`。
+选项页为 `app/src/main/java/com/nekolaska/fragments/AppProcessFragment.kt`。`BuildExecutingFragment` 接收确认和类选择，展示进度、处理取消；`app/src/main/java/com/nekolaska/apk/BuildPipeline.kt` 执行同一套解包、改写、重建、核验、签名和导出。重建及清单核验可以单独在 JVM 上用底包运行。
 
 当前流水线：
 
-1. 固化 UI 构建选项。
-2. 校验并复制已安装的 NeLuaJ+ 基础 APK；split APK 当前不支持。
-3. APKEditor 解包或恢复解包缓存。
-4. 修改 package、应用名、manifest、资源、图标，以及可选的 `welcome.lua` 启动页。
-5. 复制工程文件，按选项预编译 Lua。
-6. 可选地让用户删除反编译后的 Smali 类。
-7. 重新构建 APK。
-8. 使用 `MySigner` 签名。
-9. 将 APK 和可选 `.idsig` 成组、事务式导出到 `LuaJ/Builds`。
-10. 清理构建 workspace，并显示成功对话框。
+1. 固定本次选项和底包包名。预检复制已安装的底包及工程文件到私有工作区，检查底包身份、工程配置和签名方案；缺失底包或 split APK 不能继续。
+2. 从工程副本读取 `init.lua`、根级 `main.lua`、图标和 `welcome.lua`。预检静态加载 `.lua` 和已有 `.luac` 以验证语法与底包能力，不执行这些文件。开启 Lua 预编译时写入字节码；关闭时逐字节复制。复制期间发现文件内容变化则提示重新预检。
+3. 确认页显示工程与底包的实际包名、版本、Lua 处理方式和签名证书 SHA-256。确认使用该份副本；需要纳入随后保存的修改时，应取消并重新预检。
+4. APKEditor 解包或恢复解包缓存，应用配置和资源并复制固定的资源文件；启用对应选项时可先选择移除的 Smali 类，再重新构建 APK。签名前读回二进制清单；未拆 DEX 时另核对每个 `classes*.dex` 的名称、长度及 CRC。
+5. 签名时复核已确认的证书，验包名、版本和所有勾选的签名方案。常规验签跳过较早方案时会补验；开启 V4 时同时验证 `.idsig`。已确认的证书变更会使本次操作失败，不发布结果。
+6. 独占创建 `LuaJ/Builds` 下的 APK 路径，写完后校验实际 APK 和选用的 `.idsig` 摘要，再发布构建记录。取消会等清理收尾；已完成导出的仍按成功显示。失败可保留构建开关重新预检，也可返回修改选项。
+
+本轮配套基线为 Builder `1702490` 与本体 `05af6e0`；两个版本一起做真机打包和运行对照。
+
+### 清单与资源改写
+
+- `BuildManifest` 按 Android XML 命名空间定位属性。服务选项只处理 `<application>` 下匹配的服务节点，保留同级的其他服务。换应用包名时，原 DEX 中组件的类名保持可解析，包名相关的 Provider authority 和本应用声明的自定义权限按所属范围改写。
+- 包名前缀型 Provider authority 和形如 `startup.<旧包名>[.<后缀>]` 的 authority 都按完整包名边界改写；第三方前缀和部分匹配保持原样。authority 引用固定的本包字符串时会先解析，无法解析成固定名称的引用会在导出前报错。带显式标签的启动 Activity 和启动别名使用项目应用名（包括原先从目标 Activity 继承标签的别名），保留其他页面的标签与共享资源；重建后读回清单和资源核对。
+- 明确设置版本码、版本名、最低／目标 SDK 及调试状态，清除继承的 `versionCodeMajor`。标准权限请求由项目选择生成；保留底包里的其他自定义权限请求及非受管元素。
+- `DecodedApkResources` 以底包包名匹配 `package.json` 后修改资源包，保留资源 ID。项目应用名写入清单的应用标签和需要重写的启动标签，保留共享字符串和语言变体。项目图标替换清单中引用的本包 PNG 槽位及兼容的 `@drawable/icon`，缺少所需槽位时明确失败。
 
 ### 启动页 `welcome.lua`
 
-工程根目录可以有可选的 `welcome.lua`。没有它时，保留基础 APK 里的 `welcome.xml`。有它时，`WelcomeXml` 在替换 `icon.png` 之后生成新的窗口背景，并覆盖反编译资源中所有名为 `welcome.xml` 的文件。
+工程根目录可以有可选的 `welcome.lua`。没有它时，保留基础 APK 里的 `welcome.xml`。有它时，`WelcomeXml` 在替换 `icon.png` 之后生成新的窗口背景，覆盖本应用已有的 `@drawable/welcome` 及其变体；缺少该资源时提示更换兼容底包。
 
 `WelcomeXml` 用只含 `string`、`table`、`math`、`bit32` 和 `utf8` 的 LuaJ 环境执行它，不提供 `io`、`os`、`package`、`debug`、`require` 或 Java 桥。脚本必须返回一张表，源文件不能是字节码，最大 64 KiB。
 
@@ -153,29 +165,37 @@ Legacy `theme` 仅在值为 `Theme_NeLuaJ_*` 时作为 NeLuaJ 主题兼容字段
 - `app/src/main/java/com/nekolaska/apk/BuildWorkspace.kt`
 - `app/src/main/java/com/nekolaska/apk/Editor.kt`
 
-每次构建使用 `cacheDir/apk_builds/` 下的独立目录。`BuildWorkspace.mutex` 串行化 APKEditor 构建和清缓存，避免共享缓存被并发删除或覆盖。
+每次构建使用 `cacheDir/apk_builds/` 下的独立目录。`BuildWorkspace.mutex` 串行化 APKEditor 解包、重建和清缓存；等待用户选 Smali 时释放锁，此时仍保留活动工作区。实删 Smali 后重建禁用旧 DEX 缓存。
 
-反编译缓存由基础 APK canonical path、文件大小、SHA-256、deDex，以及开启 deDex 时的「跳过 smali 注释 / 跳过 DEX 调试信息」共同校验。不要再次把所有构建固定到 `cacheDir/apk_editor`。
+反编译缓存由基础 APK canonical path、文件大小、SHA-256、deDex，以及开启 deDex 时的 Smali 开关共同校验。缓存文件清单核对相对路径、类型和长度；文件被系统回收或旧标记缺少清单时，本次从底包重新解包一次。
 
 APKEditor 解包/构建与 APK 签名 API 是阻塞调用，协程取消只能在阶段之间检查。修改流水线时应在耗时阶段后及导出前保留 `ensureActive()`，防止页面离开后继续签名或覆盖已有产物。
 
 ### 导出事务
 
-APK 与 V4 `.idsig` 被视为一组：先复制到 staging 文件，再备份旧产物，再安装新文件。任一阶段失败时应删除已安装的新文件并恢复备份。
+APK、可选的 V4 `.idsig` 与 `.build.properties` 构建记录作为一组导出。文件名含包名和版本码，遇到重名选择新的后缀；使用独占创建，已有文件不被覆盖。取消或失败清理本次创建的文件；共享存储上多个文件不保证在强杀或断电时原子发布。
+
+构建记录包含底包包名／版本及摘要、工程包名／版本、Lua 预编译状态、实际验证的签名方案、证书 SHA-256、APK 摘要及本次产物的实际文件名。新记录还保存项目在 `LuaJ/Projects` 下的相对路径和 APK 字节数。
 
 APK 文件名必须：
 
 - 替换文件系统非法字符。
 - 限制 UTF-8 字节长度，而不是只限制 Kotlin 字符数。
-- 为 `.apk`、staging 和 backup 后缀保留空间。
+- 为 `.apk`、重名后缀和构建记录扩展名保留空间。
 
-## 6. 签名配置与 JKS 导出
+### 构建历史
+
+从工程详情点「构建历史」，按产物时间查看最近 200 次构建的版本、底包与证书指纹。新记录按工程目录匹配；没有目录字段的旧记录按当前已保存的包名匹配。没有构建记录的裸 APK、产物不在原位的记录和无效记录不显示。改名或移动工程目录后，新格式的旧记录仍属于记录里的原目录。
+
+历史列表读取 `LuaJ/Builds` 的记录，无需在加载列表时逐个解包。构建结果和历史均在「安装」或「分享 APK」时复制 APK 到私有缓存，核对文件摘要、APK 签名证书和清单包名／版本，通过后才交给系统。缓存预算为 1 GiB，下次交接会清理一天前的副本。分享和安装交接只提供 APK；可选 `.idsig` 仍与原产物一起保存在构建目录。记录在共享存储中，核验保证交付的文件与选中记录一致；记录不用于证明某个来源发布过文件。
+
+## 6. 签名配置、JKS 导入与导出
 
 核心文件：
 
 - `app/src/main/java/com/nekolaska/apk/MySigner.kt`
 - `app/src/main/java/com/nekolaska/dialog/SignConfigDialog.kt`
-- `MainActivity` 的 `CreateDocument` 导出入口
+- `MainActivity` 的系统文件选择器入口
 
 当前 JKS 私有文件：
 
@@ -185,18 +205,16 @@ filesDir/neluaj.jks
 
 签名配置保存在 SharedPreferences `sign_config` 中，包括别名、密钥密码、密钥库密码、CN、组织、国家和有效期。
 
-行为约束：
-
-- JKS 生成使用临时文件和原子替换。
-- 签名、导出和删除共用进程内锁，避免并发读写。
-- 用户实际修改签名配置后，旧 JKS 会失效；下次签名或导出时按新配置生成。
-- “重新生成”强制删除旧 JKS，但生成推迟到下一次签名或导出。
-- “导出签名文件”使用系统 `CreateDocument`，默认文件名为 `neluaj-signing-key.jks`。
-- 导出的文件就是 Builder 当前用于 APK 签名的 JKS。密码和别名仍由签名配置界面管理，不应把密码写入导出路径或日志。
+- “签名配置”的保存操作保留当前证书。CN、组织、国家和有效期只用于生成新密钥；更改别名或密码时会检查现有 JKS 的私钥。当前凭据已失效时可以修正凭据；已有可用签名时若新别名对应另一张证书，改用导入或生成入口明确换签。
+- “导入 JKS”先验证私钥并显示证书 SHA-256，再决定是否替换。选择“生成新的签名密钥”也需要确认；换签前可备份旧密钥。校验和生成阶段可取消；进入替换阶段后，等待提交或回滚结果。
+- “导出签名文件”的默认文件名为 `neluaj-signing-key.jks`。导出的是私有目录中的当前 JKS；密码和别名仍由设置管理，不进入构建记录或日志。
+- 别名查找与系统语言无关。读取时用已验证的 JKS 数据构造临时的内存别名；旧别名有多条匹配时明确拒绝。已有 JKS 和保存的凭据保持原样，导出的 JKS 字节与导入时一致。
+- 签名、导出和替换共用进程内锁。换签将候选 JKS 写入临时文件，保留旧文件直到凭据保存完成；中断后按事务标记决定保留新文件还是恢复旧文件。缺少已登记的 JKS 或现有 JKS 无法解锁时，构建提示修复或导入，不自动生成替代密钥。
+- 打包预检读取证书 SHA-256，签名前在同一把锁内再核对一次。如果其间已换签，旧的确认失效，必须重新预检。只有从未配置签名身份时才按已有默认配置生成首个 JKS。
 
 ## 7. 构建完成后的安装流程
 
-成功对话框提供“安装”和“取消”。安装流程位于 `AppProcessFragment`：
+构建成功页提供安装、分享、打开输出目录和完成。安装流程位于 `BuildExecutingFragment`：
 
 1. 验证导出的 APK 仍然存在。
 2. Android 8+ 检查 `canRequestPackageInstalls()`。
@@ -217,21 +235,35 @@ Manifest 需要保留：
 
 | 功能 | 文件 |
 |---|---|
-| 外部 Intent、权限、工程导航、JKS 导出 | `app/src/main/java/com/nekolaska/MainActivity.kt` |
+| 外部 Intent、权限、工程导航、JKS 导入与导出 | `app/src/main/java/com/nekolaska/MainActivity.kt` |
 | Builder manifest / Provider | `app/src/main/AndroidManifest.xml` |
 | 工程列表和异步扫描 | `app/src/main/java/com/nekolaska/fragments/ProjectListFragment.kt` |
 | 配置编辑和构建前校验 | `app/src/main/java/com/nekolaska/fragments/ProjectDetailFragment.kt` |
-| 构建、签名、导出和安装 | `app/src/main/java/com/nekolaska/fragments/AppProcessFragment.kt` |
-| APKEditor 调用与反编译缓存 | `app/src/main/java/com/nekolaska/apk/Editor.kt` |
-| Workspace 与构建互斥 | `app/src/main/java/com/nekolaska/apk/BuildWorkspace.kt` |
-| 签名与 JKS 导出 | `app/src/main/java/com/nekolaska/apk/MySigner.kt` |
-| 配置模型 | `app/src/main/java/com/nekolaska/data/InitConfig.kt` |
+| 打包选项；构建、签名和导出 | `app/src/main/java/com/nekolaska/fragments/AppProcessFragment.kt`、`app/src/main/java/com/nekolaska/fragments/BuildExecutingFragment.kt` |
+| 构建历史与 APK 安装／分享交接 | `app/src/main/java/com/nekolaska/fragments/BuildHistoryFragment.kt`、`app/src/main/java/com/nekolaska/apk/BuildHistory.kt`、`app/src/main/java/com/nekolaska/utils/ApkHandoff.kt` |
+| 打包执行、APKEditor 调用与反编译缓存 | `app/src/main/java/com/nekolaska/apk/BuildPipeline.kt`、`app/src/main/java/com/nekolaska/apk/Editor.kt` |
+| 输入快照、工作区与构建互斥 | `app/src/main/java/com/nekolaska/apk/BuildInputs.kt`、`app/src/main/java/com/nekolaska/apk/BuildWorkspace.kt` |
+| 成品验证与导出 | `app/src/main/java/com/nekolaska/apk/BuildVerification.kt`、`app/src/main/java/com/nekolaska/apk/BuildExport.kt` |
+| 签名身份、导入验证与恢复 | `app/src/main/java/com/nekolaska/apk/MySigner.kt`、`app/src/main/java/com/nekolaska/dialog/SignConfigDialog.kt` |
+| 配置值与文件会话 | `app/src/main/java/com/nekolaska/data/InitConfigContract.kt`、`app/src/main/java/com/nekolaska/data/InitConfigFile.kt` |
 | 配置解析 / 写回 | `app/src/main/java/com/nekolaska/ktx/io/LuaConfigParser.kt`、`app/src/main/java/com/nekolaska/data/InitConfigWriter.kt` |
-| Manifest 修改 | `app/src/main/java/com/nekolaska/apk/ManifestReplacer2.kt` |
+| 清单改写、读回核对与资源定位 | `app/src/main/java/com/nekolaska/apk/BuildManifest.kt`、`app/src/main/java/com/nekolaska/apk/DecodedApkResources.kt` |
 | FileProvider 路径 | `app/src/main/res/xml/file_paths.xml` |
 | 主应用调用端 | `NeLuaJ+/app/src/main/assets/activities/main/Actions.lua` |
 
 ## 9. 测试与验证
+
+签名与导出收口通过 24 项定向 JVM 测试。引擎改造后 Debug 构建及 22 项定向 JVM 测试通过；其中实际使用本体版本 72 的 `app-72-2026-12-05_19_12_37.APK` 冷解包、按配置重建并读回清单，确认仅移除 Lua 前台服务，同时核对资源包、应用显示名、Provider authority、Lua 资产和原 DEX。设备的跨应用打包和更新安装待验。
+
+`init.lua` 代码整理后通过 37 项 Builder 定向 JVM 测试。串行验收时，本体 `ProjectInitEditorTest` 通过 `NELUAJ_BUILDER_TEST_INIT_LUA` 导出设置页 Lua 桥的实际输出；Builder `BuildPipelineTest` 同时接收该路径与 `NELUAJ_BUILDER_TEST_BASE_APK`，核对冻结预检值、二进制清单与原样打入的 `assets/init.lua`。补齐无关字面量 `local` 声明后，重跑解析、写回和真实底包重建通过；最新一次底包为 `app-72-2026-12-05_23_39_19.APK`，Builder 为 `Builder-2026-12-05_23_39_30-1.3.0.APK`。
+
+JKS 地区别名、自选底包和构建历史通过 42 项定向 JVM 测试；对自选底包的清单和资源又做了 14 项定向复验。实际重建使用 `app-72-2026-12-05_23_39_19.APK` 加本体保存的配置。配套 Debug 包为 `Builder-2026-12-06_11_51_24-1.3.0.APK`。系统安装器、分享与外部存储流程待设备验证。
+
+复审后的配套候选包为 `Builder-2026-12-06_16_48_09-1.3.0.APK` 和本体 `app-72-2026-12-06_16_47_57.APK`。Builder 100 项 JVM 测试全部执行；`BuildPipelineTest` 使用新底包和 `ProjectInitEditorTest` 实际保存的 `init.lua`，跑冷解包、热命中及缺失 `classes2.dex` 后恢复，每次核对原底包所有 DEX，最终核对清单和原样配置文件。Builder 候选包通过 V2 验签，证书与上一个本机 Debug 包一致。系统安装、分享和覆盖更新仍在同一对包上做设备联验。
+
+当前配套 Debug 包为 `app/build/outputs/apk/debug/Builder-2026-12-06_18_32_47-1.3.1.APK`（版本码 `12`），本体为 `app-73-2026-12-06_18_32_41.APK`（版本码 `73`）。两包已通过 V2 验签；`BuildPipelineTest` 用该本体底包及 IDE 写出的 `init.lua` 再次核对冷解包、热命中、缓存文件逐出后恢复、全部 DEX 和清单。英文、简中、繁中和日语标题与菜单均已入包；设备安装及覆盖更新待验。
+
+配套 Release 为 `app/build/outputs/apk/release-signed/Builder-2026-12-06_18_41_00-1.3.1.APK` 与 `app-73-2026-12-06_18_39_55.APK`。两包已核对清单版本并通过 V2 验签，证书与上一版本体和 Builder 的分发证书一致。
 
 在 Builder 仓库根目录运行：
 
@@ -250,9 +282,21 @@ Windows PowerShell 也可使用：
 - `LuaConfigParserTest`：字面量、注释、长字符串、返回表、非法结构、计算字段。
 - `InitConfigWriterTest`：精确写回、别名、注释保留、`return {}`、缺失逗号。
 - `AppProcessFragmentTest`：APK 文件名清洗与 UTF-8 长度。
-- `MySignerTest`：JKS 完整导出和空文件拒绝。
+- `BuildInputsTest`：工程输入冻结、变化检测、选择范围和旧底包 Lua ABI。
+- `BuildManifestTest`、`DecodedApkResourcesTest`：清单节点改写、版本和资源包范围，检查变体与缺失资源。
+- `BuildExportTest`：同名及并发导出、已存在文件保护、APK 摘要、取消与失败补偿。
+- `BuildHistoryTest`：新旧记录的工程匹配、顺序、缺失／异常文件；`BuildVerificationTest` 也用真实签名验证历史 APK 的摘要、证书、包名和版本。
+- `BuildVerificationTest`：在 JVM 上用同一证书连续签名、验签和导出，拒绝未验证的签名方案、错误的包名、版本、证书或 V4 `.idsig`；设备打包与更新安装另验。
+- `MySignerTest`：旧 JKS、设置保存与签名身份保留、导入验证、取消与写入失败回滚、旧预检或导出请求隔离。
 - `WelcomeXmlTest`：沙箱执行 `welcome.lua`、简单字段和 `layers`。
 - `CompileUtilTest`：旧底包兼容、跨 `try` 循环跳转的 ABI 检查和字节码扩展字。
+
+`BuildPipelineTest` 需要本地 NeLuaJ+ Debug 底包，经 APKEditor 实际解包和重建再读回。使用包含 Lua 前台服务、通知监听、沙盒、Agent 保活及 `FileProvider` 的底包；不指定路径时跳过。Windows 示例：
+
+```powershell
+$env:NELUAJ_BUILDER_TEST_BASE_APK = (Resolve-Path '../NeLuaJ+/app/build/outputs/apk/debug/实际文件名.APK').Path
+.\gradlew.bat :app:testDebugUnitTest --tests 'com.nekolaska.apk.BuildPipelineTest'
+```
 
 本地单元测试会给 JVM 加上 `-noverify`，因为 `luajpp.jar` 缺少 `StackMapTable`。这只影响桌面测试，不影响 Android 构建。
 
@@ -262,7 +306,7 @@ Builder 使用 `:app:mergeLuajppCompiler` 将原始 `app/libs/luajpp.jar` 与四
 ./gradlew :app:patchLuajppCompilerJar -PluajppCompilerJar=../NeLuaJ+Builder/app/libs/luajpp.jar -PluajppCompilerOverlay=true
 ```
 
-将任务输出复制为 `NeLuaJ+Builder/app/libs/luajpp-try-transfer.jar`。如果输入有变化，核对类清单和兼容性后更新 `app/build.gradle.kts` 中固定的哈希。跨 `try` 的 `break` / `continue` 字节码要求底包声明 application 元数据 `com.nekolaska.luajpp.try_loop_transfer=1`；未使用这类跳转的脚本可以继续使用旧底包。`CompileUtil` 用受管输入流加载脚本，在替换文件前关闭它；遗留 `Globals.loadfile` 会留下文件句柄，在 Windows 上阻止替换。
+将任务输出复制为 `NeLuaJ+Builder/app/libs/luajpp-try-transfer.jar`。如果输入有变化，核对类清单和兼容性后更新 `app/build.gradle.kts` 中固定的哈希。包含跨 `try` 的 `break` / `continue` 的源码或已有字节码都要求底包声明 `com.nekolaska.luajpp.try_loop_transfer=1`。返回配置表的 `init.lua` 以及不预编译、带 UTF-8 BOM 的 `init.lua` 要求底包声明 `com.nekolaska.luajpp.init_return_table=1`。普通 Lua 和旧式顶层赋值仍可用旧底包。`CompileUtil` 自己关闭读取流，避免 Windows 上的遗留句柄挡住文件替换。
 
 涉及主应用调用端时，在 `NeLuaJ+` 仓库运行：
 
@@ -281,12 +325,13 @@ adb devices
 
 1. 从 NeLuaJ+ 当前工程打开 Builder。
 2. 权限未授予和已授予两条路径。
-3. Builder 已运行时连续打开不同工程。
+3. Builder 已运行时连续打开不同工程；在读取目标期间将 Builder 切到后台，再返回，确认只打开最新工程。
 4. 修改并保存普通赋值和 `return {}` 两种 `init.lua`。
-5. 首次构建、缓存构建、取消构建和失败恢复。
-6. V1-V4 签名组合及 `.idsig` 导出。
-7. 导出 JKS，并用界面中的别名/密码读取该 JKS。
-8. 构建成功后首次授权未知来源并继续安装。
+5. 同一个测试工程连续打包两次，中间保存一次证书资料；核对证书 SHA-256 一致、文件名不同，且第二次可更新安装。开启 V4 时核对 `.idsig` 与对应 APK；校验构建记录与实际文件。
+6. 导出或导入测试 JKS：错误凭据和取消确认都保留旧证书；确认换签后新预检显示新证书。打开预检后换签，旧确认须失败。
+7. 缓存构建、取消、失败重试；在确认前改一个文件、再确认，结果应只使用确认时显示的那份输入。需要使用最新编辑时取消并重新预检。
+8. 新底包构建含跨 `try` 跳转的脚本并安装运行；旧底包仍能预编译普通 Lua，但拒绝跨 `try` 新字节码。首次安装前验证未知来源授权返回。
+9. 同工程连续构建后打开「构建历史」，核对两条记录、重启后仍可打开详情、安装和分享。替换测试产物后应提示核验失败。另用显式启动标签和 `startup.<底包包名>` 的自选底包验证桌面名称与共存安装。
 
 ## 10. 后续修改检查清单
 
@@ -296,9 +341,9 @@ adb devices
 - 新增配置字段是否同时更新解析、验证、写回和测试？
 - 写回是否保留未知代码、注释、别名和 `return {}`？
 - 构建是否继续使用独立 workspace 和互斥锁？
-- 导出失败时是否能恢复旧 APK 与 `.idsig`？
-- 签名配置变化时是否正确轮换 JKS？
-- FileProvider 是否仍只暴露 `LuaJ/Builds/`？
+- 同名构建是否有独立的产物名与构建记录？导出失败是否只清理本次创建的文件？
+- 普通保存、导入失败及取消是否保留当前 JKS？明确换签后，旧预检是否会拒绝签名？
+- FileProvider 是否仍只覆盖 `LuaJ/Builds/` 和历史 APK 专用缓存目录？
 - Android 8+ 安装未知来源授权返回后是否能继续安装？
 - 是否运行 Builder 的 assemble、lint、unit tests 和设备验证？
 

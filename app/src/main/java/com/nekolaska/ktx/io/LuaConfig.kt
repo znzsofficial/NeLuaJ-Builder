@@ -1,90 +1,80 @@
 package com.nekolaska.ktx.io
 
-internal data class LuaConfig(
-    private val values: Map<String, LuaLiteral>,
-    val assignments: List<LuaAssignment> = emptyList(),
-    val unsupportedKeys: Set<String> = emptySet(),
-    val returnedTable: LuaTableRange? = null,
-    val appendPosition: Int? = null
+internal class LuaConfig(
+    val assignments: List<LuaAssignment>,
+    val returnedTable: LuaTableRange? = null
 ) {
-    fun string(vararg keys: String): String? = first(*keys)?.asString()
+    private val active = assignments.associateBy { it.key }
 
-    fun int(vararg keys: String): Int? = first(*keys)?.asInt()
-
-    fun boolean(vararg keys: String): Boolean? =
-        (first(*keys) as? LuaLiteral.BooleanValue)?.value
-
-    fun stringList(key: String): List<String>? =
-        (values[key] as? LuaLiteral.TableValue)?.let { table ->
-            if (table.fields.isNotEmpty()) return@let null
-            table.items.map { (it as? LuaLiteral.StringValue)?.value ?: return@let null }
-        }
-
-    internal fun strictStringList(key: String): List<String>? {
-        val literal = values[key] ?: return null
-        if (literal is LuaLiteral.Nil) return null
-        val table = literal as? LuaLiteral.TableValue
-            ?: throw IllegalArgumentException("$key must be a table of strings")
-        if (table.fields.isNotEmpty() || table.items.any { it !is LuaLiteral.StringValue }) {
-            throw IllegalArgumentException("$key must be an array of strings")
-        }
-        return table.items.map { (it as LuaLiteral.StringValue).value }
-    }
-
-    operator fun contains(key: String) = values[key]?.let { it !is LuaLiteral.Nil } == true
-
-    internal fun value(key: String): LuaLiteral? = values[key]
-
-    internal fun hasValue(vararg keys: String): Boolean =
-        keys.any { values[it]?.let { literal -> literal !is LuaLiteral.Nil } == true }
-
-    internal fun keys(): Set<String> = values.keys
-
-    private fun first(vararg keys: String): LuaLiteral? =
-        keys.asSequence().mapNotNull(values::get).firstOrNull { it !is LuaLiteral.Nil }
+    fun assignment(key: String): LuaAssignment? = active[key]
 }
 
 internal data class LuaAssignment(
     val key: String,
-    val valueStart: Int,
-    val valueEnd: Int,
-    val returnedField: Boolean,
-    val containerCloseStart: Int? = null
+    val keyStart: Int,
+    val value: LuaValueRange
+)
+
+internal data class LuaValueRange(
+    val literal: LuaLiteral,
+    val start: Int,
+    val end: Int
 )
 
 internal data class LuaTableRange(
     val openStart: Int,
     val closeStart: Int,
     val closeEnd: Int,
-    val hasEntries: Boolean,
-    val lastEntryEnd: Int?,
-    val hasTrailingSeparator: Boolean
+    val entries: List<LuaTableEntry>
 )
+
+internal data class LuaTableEntry(
+    val key: LuaValueRange?,
+    val value: LuaValueRange,
+    val separator: LuaSeparator?
+)
+
+internal data class LuaSeparator(val start: Int, val text: String)
 
 internal sealed interface LuaLiteral {
     data class StringValue(val value: String) : LuaLiteral
     data class NumberValue(val raw: String) : LuaLiteral
     data class BooleanValue(val value: Boolean) : LuaLiteral
-    data class TableValue(
-        val items: List<LuaLiteral>,
-        val fields: Map<String, LuaLiteral>
-    ) : LuaLiteral
+    data class TableValue(val range: LuaTableRange) : LuaLiteral
 
     data object Nil : LuaLiteral
-
-    fun asString(): String? = when (this) {
-        is StringValue -> value
-        is NumberValue -> raw
-        else -> null
-    }
+    data object Computed : LuaLiteral
+    data object BinaryString : LuaLiteral
 
     fun asInt(): Int? = when (this) {
         is StringValue -> value.toIntOrNull()
-        is NumberValue -> if (raw.startsWith("0x", ignoreCase = true)) {
-            raw.substring(2).toIntOrNull(16)
+        is NumberValue -> if (raw.removePrefix("-").startsWith("0x", ignoreCase = true)) {
+            val negative = raw.startsWith('-')
+            val digits = raw.substring(if (negative) 3 else 2)
+            (if (negative) "-$digits" else digits).toIntOrNull(16)
         } else {
-            raw.toIntOrNull() ?: raw.toDoubleOrNull()?.toInt()
+            raw.toExactDecimalInt()
         }
         else -> null
     }
+}
+
+// Shift the decimal point using the spelling of the numeral. Floating-point
+// conversion could round a fraction to an integer or underflow it to zero.
+private fun String.toExactDecimalInt(): Int? {
+    val negative = startsWith('-')
+    val exponentStart = indexOf('e', ignoreCase = true).let { if (it < 0) length else it }
+    val mantissa = substring(if (negative) 1 else 0, exponentStart)
+    val dot = mantissa.indexOf('.')
+    val fractionDigits = if (dot < 0) 0 else mantissa.length - dot - 1
+    val digits = mantissa.replace(".", "").trimStart('0')
+    if (digits.isEmpty()) return 0
+
+    val exponent = if (exponentStart == length) 0 else substring(exponentStart + 1).toIntOrNull() ?: return null
+    val significant = digits.trimEnd('0')
+    val zeroes = exponent.toLong() - fractionDigits + (digits.length - significant.length)
+    if (zeroes < 0 || significant.length + zeroes > 10) return null
+
+    val magnitude = significant + "0".repeat(zeroes.toInt())
+    return (if (negative) "-$magnitude" else magnitude).toIntOrNull()
 }

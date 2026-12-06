@@ -7,6 +7,7 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
 import org.luaj.Lua
+import org.luaj.LuaError
 import org.luaj.compiler.DumpState
 import org.luaj.lib.jse.JsePlatform
 import java.io.IOException
@@ -74,5 +75,14 @@ class CompileUtilTest {
         CompileUtil.dump(input)
 
         assertEquals(0x1b, input.inputStream().use { it.read() })
+    }
+
+    @Test
+    fun rejectsTruncatedBinaryChunkEvenWithoutDumping() {
+        val input = temp.newFile("truncated.luac").apply {
+            writeBytes(byteArrayOf(0x1b, 'L'.code.toByte(), 'u'.code.toByte(), 'a'.code.toByte()))
+        }
+
+        assertThrows(LuaError::class.java) { CompileUtil.loadScript(input, input.name, stripBom = false) }
     }
 }

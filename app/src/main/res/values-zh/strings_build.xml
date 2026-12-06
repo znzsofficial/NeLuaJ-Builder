@@ -1,0 +1,42 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="build_review_action">检查打包信息</string>
+    <string name="build_review_title">确认打包输入</string>
+    <string name="build_confirm_action">确认并打包</string>
+    <string name="build_frozen_inputs_hint">本次打包使用此处显示的副本。若要使用之后修改的工程或基础运行时，请取消并重新检查。</string>
+    <string name="build_base_runtime">基础运行时</string>
+    <string name="build_project_assets">工程资源</string>
+    <string name="build_package_version">%1$s\n%2$s（%3$s）</string>
+    <string name="build_no_version_name">无版本名称</string>
+    <string name="build_project_icon">图标：工程的 icon.png</string>
+    <string name="build_base_icon">图标：基础运行时</string>
+    <string name="build_project_welcome">启动页：工程的 welcome.lua</string>
+    <string name="build_base_welcome">启动页：基础运行时</string>
+    <string name="build_lua_bytecode">Lua：预编译为字节码</string>
+    <string name="build_lua_as_is">Lua：原样复制</string>
+    <string name="build_certificate_fingerprint">证书 SHA-256：\n%1$s</string>
+    <string name="build_check_inputs">正在准备打包输入</string>
+    <string name="build_check_lua">检查 Lua 兼容性并生成字节码</string>
+    <string name="build_check_lua_as_is">检查原样打包的 Lua 文件是否兼容</string>
+    <string name="build_sign_and_verify">签名并验证安装包</string>
+    <string name="build_progress_steps">%1$d / %2$d</string>
+    <string name="build_cancelling">正在取消并清理…</string>
+    <string name="build_retry_preflight">使用相同选项重试</string>
+    <string name="build_edit_options">返回打包选项</string>
+    <string name="build_review_interrupted">本次打包已中断。重试可重新检查输入。</string>
+    <string name="build_error_base_missing">未安装选定的基础运行时：%1$s</string>
+    <string name="build_error_base_split">选定的运行时使用拆分 APK：%1$s。请选择独立的基础 APK。</string>
+    <string name="build_error_base_source">无法读取已安装运行时的 APK：%1$s</string>
+    <string name="build_error_base_changed">复制的 APK 与已安装的运行时不一致：%1$s。请重新检查输入。</string>
+    <string name="build_error_main_lua_missing">工程需要根目录的 main.lua 才能启动。即使已预编译，入口文件也应命名为 main.lua。</string>
+    <string name="build_error_init_return_table">此基础运行时无法读取 init.lua 返回的配置表。请选择新版底包，或在 init.lua 中使用顶层赋值。</string>
+    <string name="build_error_init_bom">此底包不能读取带 UTF-8 BOM 的 init.lua。请选择新版底包，或开启 Lua 预编译。</string>
+    <string name="build_error_snapshot_changed">准备好的基础 APK 已变更，请重新检查打包输入。</string>
+    <string name="build_error_signer_changed">签名身份已变更，请重试并核对当前证书。</string>
+    <string name="build_error_no_signature">请至少选择一种 APK 签名方案（V1、V2 或 V3）。</string>
+    <string name="build_error_v4_needs_apk_signature">使用 V4 签名时，请同时开启 V2 或 V3。</string>
+    <string name="build_error_signature_min_sdk">所选签名方案不支持工程的最低 Android API（%1$d）。请开启兼容的签名方案。</string>
+    <string name="build_error_signature_target_sdk">工程的目标 Android API 为 %1$d，需要 V2 或 V3 签名。</string>
+    <string name="build_error_cleanup">无法清理私有打包工作区。</string>
+    <string name="build_error_cancel_cleanup">打包已取消，但未能完成清理。请查看打包日志。</string>
+</resources>

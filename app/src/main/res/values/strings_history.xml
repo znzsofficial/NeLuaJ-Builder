@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="build_history_title">Build history</string>
+    <string name="history_loading">Reading build records</string>
+    <string name="history_empty">No builds for this project yet. APKs exported by Builder will appear here.</string>
+    <string name="history_limit">Showing the %1$d most recent builds. Older APKs remain in the output folder.</string>
+    <string name="history_load_failed">Could not read the build records. Check file access and try again.</string>
+    <string name="history_retry">Retry</string>
+    <string name="history_version">%1$s (%2$d)</string>
+    <string name="history_record_details">APK: %1$s\nExported: %2$s\n\nApp package: %3$s\nBase runtime: %4$s\nSigning schemes: %5$s\n\nCertificate SHA-256:\n%6$s</string>
+    <string name="history_verifying">Checking the APK against its build record…</string>
+    <string name="history_verify_failed">Could not verify this APK. It may have changed or been removed from the output folder.</string>
+    <string name="history_verify_interrupted">The APK check was interrupted. Choose Install or Share APK to try again.</string>
+    <string name="history_cache_full">There is not enough room in the verified APK cache. Copies expire after a day; the original APK is in the output folder.</string>
+    <string name="history_share_failed">Unable to share the APK</string>
+</resources>

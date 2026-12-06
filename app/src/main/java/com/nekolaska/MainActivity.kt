@@ -15,17 +15,19 @@ import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.edit
 import androidx.fragment.app.Fragment
 import androidx.fragment.app.FragmentTransaction
-import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
 import com.nekolaska.Builder.R
 import com.nekolaska.Builder.databinding.ActivityMainBinding
 import com.nekolaska.Builder.databinding.DialogSetBaseBinding
 import com.nekolaska.apk.BuildWorkspace
+import com.nekolaska.apk.MissingSigningKeyException
 import com.nekolaska.apk.MySigner
+import com.nekolaska.apk.SigningIdentityChangedException
+import com.nekolaska.apk.SigningSettings
+import com.nekolaska.dialog.SignConfigDialog
 import com.nekolaska.fragments.NeedPermissionFragment
 import com.nekolaska.fragments.ProjectListFragment
 import com.nekolaska.fragments.ProjectDetailFragment
-import com.nekolaska.data.InitConfig
 import com.nekolaska.data.ProjectItem
 import com.nekolaska.ktx.io.getChild
 import com.nekolaska.ktx.context.alertDialog
@@ -36,9 +38,11 @@ import com.nekolaska.ktx.fragment.transaction
 import com.nekolaska.ktx.result.launch
 import com.nekolaska.utils.PermissionHelper
 import com.nekolaska.utils.Toaster
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import java.io.File
 import java.io.IOException
 
 class MainActivity : AppCompatActivity() {
@@ -47,11 +51,13 @@ class MainActivity : AppCompatActivity() {
         const val ACTION_OPEN_PROJECT = "com.nekolaska.Builder.action.OPEN_PROJECT"
         const val EXTRA_PROJECT_PATH = "com.nekolaska.Builder.extra.PROJECT_PATH"
         private const val STATE_PENDING_PROJECT = "pending_project_path"
+        private const val STATE_PENDING_SIGNING_EXPORT = "pending_signing_export"
     }
 
     private lateinit var binding: ActivityMainBinding
     private var pendingProjectPath: String? = null
     private var projectOpenInProgress = false
+    private var pendingSigningExportHash: String? = null
     val storageActivityResultLauncher =
         registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
             // Android 11 (R) 或更高版本
@@ -65,22 +71,34 @@ class MainActivity : AppCompatActivity() {
     private val exportSigningKeyLauncher = registerForActivityResult(
         ActivityResultContracts.CreateDocument("application/octet-stream")
     ) { uri ->
+        val expectedHash = pendingSigningExportHash
+        pendingSigningExportHash = null
         if (uri == null) return@registerForActivityResult
-        lifecycleScope.launch {
-            val exported = withContext(Dispatchers.IO) {
-                runCatching {
-                    contentResolver.openOutputStream(uri, "rwt")?.use { output ->
-                        MySigner(this@MainActivity).exportKey(output)
-                    } ?: throw IOException("Cannot open the selected document")
-                }.isSuccess
-            }
-            Toaster.instance.show(
-                getString(
-                    if (exported) R.string.sign_export_success
-                    else R.string.sign_export_failed
-                )
-            )
+        if (expectedHash == null) {
+            Toaster.instance.show(getString(R.string.sign_export_failed))
+            return@registerForActivityResult
         }
+        lifecycleScope.launch {
+            val result = withContext(Dispatchers.IO) {
+                try {
+                    MySigner(this@MainActivity).exportKey(expectedHash) {
+                        contentResolver.openOutputStream(uri, "rwt")
+                            ?: throw IOException("Cannot open the selected document")
+                    }
+                    R.string.sign_export_success
+                } catch (_: SigningIdentityChangedException) {
+                    R.string.sign_export_key_changed
+                } catch (_: Exception) {
+                    R.string.sign_export_failed
+                }
+            }
+            Toaster.instance.show(getString(result))
+        }
+    }
+    private val importSigningKeyLauncher = registerForActivityResult(
+        ActivityResultContracts.OpenDocument()
+    ) { uri ->
+        if (uri != null) SignConfigDialog(this, ::exportSigningKey).showImport(uri)
     }
 
     override fun onRequestPermissionsResult(
@@ -109,6 +127,7 @@ class MainActivity : AppCompatActivity() {
         }
         PermissionHelper.init(this)
         pendingProjectPath = savedInstanceState?.getString(STATE_PENDING_PROJECT)
+        pendingSigningExportHash = savedInstanceState?.getString(STATE_PENDING_SIGNING_EXPORT)
         if (savedInstanceState == null) {
             initFragment(if (havePermission()) ProjectListFragment() else NeedPermissionFragment())
             handleProjectIntent(intent)
@@ -219,26 +238,47 @@ class MainActivity : AppCompatActivity() {
             }
 
             R.id.action_sign_config -> {
-                com.nekolaska.dialog.SignConfigDialog(this) {}
+                SignConfigDialog(this, ::exportSigningKey).show()
+                return true
             }
 
-            R.id.action_export_signing_key -> exportSigningKey()
+            R.id.action_export_signing_key -> {
+                exportSigningKey()
+                return true
+            }
+
+            R.id.action_import_signing_key -> {
+                runCatching { importSigningKeyLauncher.launch(arrayOf("*/*")) }.onFailure {
+                    Toaster.instance.show(getString(R.string.sign_import_picker_failed))
+                }
+                return true
+            }
         }
         return super.onOptionsItemSelected(item)
     }
 
-    private fun exportSigningKey() {
+    private fun exportSigningKey(expected: SigningSettings? = null) {
         lifecycleScope.launch {
-            val keyReady = withContext(Dispatchers.IO) {
-                runCatching { MySigner(this@MainActivity).ensureKey() }.isSuccess
-            }
-            if (!keyReady) {
+            val hash = try {
+                withContext(Dispatchers.IO) { MySigner(this@MainActivity).prepareExport(expected) }
+            } catch (_: SigningIdentityChangedException) {
+                Toaster.instance.show(getString(R.string.sign_export_key_changed))
+                return@launch
+            } catch (_: MissingSigningKeyException) {
+                Toaster.instance.show(getString(R.string.sign_export_no_key))
+                return@launch
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
                 Toaster.instance.show(getString(R.string.sign_export_failed))
                 return@launch
             }
+            if (pendingSigningExportHash != null) return@launch
+            pendingSigningExportHash = hash
             runCatching {
                 exportSigningKeyLauncher.launch(MySigner.DEFAULT_EXPORT_FILE_NAME)
             }.onFailure {
+                pendingSigningExportHash = null
                 Toaster.instance.show(getString(R.string.sign_export_failed))
             }
         }
@@ -250,88 +290,60 @@ class MainActivity : AppCompatActivity() {
         handleProjectIntent(intent)
     }
 
-    override fun onResume() {
-        super.onResume()
-        if (havePermission() && lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) {
-            openPendingProject()
-        }
+    override fun onResumeFragments() {
+        super.onResumeFragments()
+        openPendingProject()
     }
 
     override fun onSaveInstanceState(outState: android.os.Bundle) {
         outState.putString(STATE_PENDING_PROJECT, pendingProjectPath)
+        outState.putString(STATE_PENDING_SIGNING_EXPORT, pendingSigningExportHash)
         super.onSaveInstanceState(outState)
     }
 
     private fun openPendingProject() {
-        if (projectOpenInProgress || supportFragmentManager.isStateSaved) return
-        pendingProjectPath?.let { path ->
-            projectOpenInProgress = true
-            window.decorView.post {
-                lifecycleScope.launch {
-                    try {
-                        if (openProject(path) && pendingProjectPath == path) {
-                            pendingProjectPath = null
-                        }
-                    } finally {
-                        projectOpenInProgress = false
-                        if (pendingProjectPath != null) openPendingProject()
-                    }
-                }
+        val path = pendingProjectPath ?: return
+        if (projectOpenInProgress || !canOpenProject()) return
+        projectOpenInProgress = true
+        lifecycleScope.launch {
+            try {
+                if (openProject(path) && pendingProjectPath == path) pendingProjectPath = null
+            } finally {
+                projectOpenInProgress = false
+                // Retain the same request for onResumeFragments if fragment state was saved.
+                if (pendingProjectPath != path) openPendingProject()
             }
         }
     }
+
+    private fun canOpenProject() = !isFinishing && !isDestroyed &&
+        !supportFragmentManager.isStateSaved && havePermission()
 
     private fun handleProjectIntent(intent: Intent) {
         if (intent.action != ACTION_OPEN_PROJECT) return
         val path = intent.getStringExtra(EXTRA_PROJECT_PATH) ?: return
         intent.action = null
         intent.removeExtra(EXTRA_PROJECT_PATH)
-        if (havePermission()) {
-            pendingProjectPath = path
-            openPendingProject()
-        } else {
-            pendingProjectPath = path
-        }
+        pendingProjectPath = path
+        openPendingProject()
     }
 
     private suspend fun openProject(path: String): Boolean {
-        val projectDir = withContext(Dispatchers.IO) {
-            runCatching { java.io.File(path).canonicalFile }.getOrNull()
-        }
-        if (projectDir == null || !projectDir.isDirectory) {
-            Toaster.instance.show(getString(R.string.error_project_not_found))
-            return true
-        }
-        val projectRoot = withContext(Dispatchers.IO) {
-            Environment.getExternalStorageDirectory()
-                .resolve("LuaJ")
-                .resolve("Projects")
-                .canonicalFile
-        }
-        if (!projectDir.toPath().startsWith(projectRoot.toPath())) {
-            Toaster.instance.show(getString(R.string.error_project_not_found))
-            return true
-        }
-        val initFile = projectDir.getChild("init.lua")
-        if (initFile == null || !initFile.isFile) {
-            Toaster.instance.show(getString(R.string.error_no_init_lua))
-            return true
-        }
-        val project = try {
-            withContext(Dispatchers.IO) {
-                ProjectItem(
-                    projectDir,
-                    projectDir.getChild("icon.png")?.absolutePath,
-                    InitConfig.parse(this@MainActivity, initFile).packageName
-                )
+        val (project, error) = withContext(Dispatchers.IO) {
+            val directory = runCatching { File(path).canonicalFile }.getOrNull()
+            val root = runCatching {
+                Environment.getExternalStorageDirectory().resolve("LuaJ/Projects").canonicalFile
+            }.getOrNull()
+            when {
+                directory == null || root == null || !directory.isDirectory ||
+                    !directory.toPath().startsWith(root.toPath()) -> null to R.string.error_project_not_found
+                !directory.resolve("init.lua").isFile -> null to R.string.error_no_init_lua
+                else -> ProjectItem(directory, directory.getChild("icon.png")?.absolutePath, "") to null
             }
-        } catch (_: Exception) {
-            Toaster.instance.show(getString(R.string.error_invalid_config))
-            return true
         }
-        if (pendingProjectPath != path) return true
-        if (isFinishing || supportFragmentManager.isStateSaved) return false
-        setFragment(ProjectDetailFragment.newInstance(project))
+        if (pendingProjectPath != path || !canOpenProject()) return false
+        if (project != null) setFragment(ProjectDetailFragment.newInstance(project))
+        else Toaster.instance.show(getString(checkNotNull(error)))
         return true
     }
 }

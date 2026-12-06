@@ -77,6 +77,18 @@
                 </LinearLayout>
             </com.google.android.material.card.MaterialCardView>
 
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/build_history"
+                style="@style/Widget.Material3.Button.TonalButton"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginBottom="12dp"
+                android:minHeight="48dp"
+                android:text="@string/build_history_title"
+                app:icon="@drawable/ic_chevron_right"
+                app:iconGravity="end"
+                app:iconSize="18dp" />
+
             <!-- Configuration Card (M3 List Item Style) -->
             <com.google.android.material.card.MaterialCardView
                 android:id="@+id/config_card"

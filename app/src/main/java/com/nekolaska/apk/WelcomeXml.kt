@@ -47,22 +47,22 @@ internal object WelcomeXml {
         fun paint(text: String, textSize: String, textColor: String, file: File): Pair<String, String>
     }
 
-    fun apply(projectDir: File, resourcesRoot: File) {
+    fun apply(projectDir: File, resDirectory: File) {
         val spec = projectDir.resolve("welcome.lua")
         if (!spec.isFile) return
+        val targets = resourceFolders(resDirectory, "drawable")
+            .map { it.resolve("welcome.xml") }
+            .filter(File::isFile)
+        require(targets.isNotEmpty()) {
+            "Base APK is missing @drawable/welcome. Select a compatible base APK for welcome.lua."
+        }
         val xml = render(
             spec.readText(Charsets.UTF_8),
             projectDir,
-            slotDir(resourcesRoot),
+            resDirectory.resolve("drawable-nodpi"),
             WelcomeTextImage(TEXT_DENSITY, 1f)
         )
-        val targets = welcomeFiles(resourcesRoot).ifEmpty {
-            listOf(resourcesRoot.resolve("package_1/res/drawable-v23/welcome.xml"))
-        }
-        targets.forEach { file ->
-            file.parentFile?.mkdirs()
-            file.writeText(xml)
-        }
+        targets.forEach { it.writeText(xml) }
     }
 
     internal fun render(
@@ -386,11 +386,6 @@ internal object WelcomeXml {
         }
     }
 
-    private fun slotDir(resourcesRoot: File): File {
-        val slot = resourcesRoot.walkTopDown().firstOrNull { it.isFile && it.name == "welcome_image.png" }
-        return slot?.parentFile ?: resourcesRoot.resolve("package_1/res/drawable-nodpi")
-    }
-
     private fun findIcon(slotDir: File): File? {
         val direct = slotDir.resolve("icon.png")
         if (direct.isFile) return direct
@@ -398,10 +393,5 @@ internal object WelcomeXml {
         val preferred = res.resolve("drawable/icon.png")
         if (preferred.isFile) return preferred
         return res.walkTopDown().firstOrNull { it.isFile && it.name == "icon.png" }
-    }
-
-    private fun welcomeFiles(resourcesRoot: File): List<File> {
-        if (!resourcesRoot.isDirectory) return emptyList()
-        return resourcesRoot.walkTopDown().filter { it.isFile && it.name == "welcome.xml" }.toList()
     }
 }

@@ -23,4 +23,9 @@
         android:orderInCategory="4"
         android:title="@string/sign_export_key"
         app:showAsAction="never" />
+    <item
+        android:id="@+id/action_import_signing_key"
+        android:orderInCategory="5"
+        android:title="@string/sign_import_key"
+        app:showAsAction="never" />
 </menu>

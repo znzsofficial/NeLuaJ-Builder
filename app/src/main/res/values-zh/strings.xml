@@ -7,6 +7,12 @@
     <string name="error_no_init_lua">未找到init.lua文件</string>
     <string name="error_project_not_found">未找到项目目录</string>
     <string name="error_invalid_config">项目配置无效</string>
+    <string name="config_open_in_ide">请在 IDE 中打开 %1$s，检查提示的字段或行号。</string>
+    <string name="config_changed_title">init.lua 已更改</string>
+    <string name="config_changed_message">打开配置后，磁盘上的 init.lua 已更改。保存或打包前请重新加载；重新加载会放弃当前未保存的修改。</string>
+    <string name="config_save_busy">另一处正在保存项目设置，请稍后重试。</string>
+    <string name="config_keep_editing">继续编辑</string>
+    <string name="config_reload_discard">放弃修改并重新加载</string>
     <string name="no_permissions">无权限</string>
     <string name="error_required">必填</string>
     <string name="error_invalid_app_name">名称不能包含路径分隔符</string>

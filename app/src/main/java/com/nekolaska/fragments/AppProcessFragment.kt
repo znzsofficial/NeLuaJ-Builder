@@ -1,5 +1,6 @@
 package com.nekolaska.fragments
 
+import android.content.SharedPreferences
 import android.os.Bundle
 import android.view.LayoutInflater
 import android.view.View
@@ -10,48 +11,23 @@ import androidx.core.view.updatePadding
 import coil3.load
 import com.nekolaska.Builder.R
 import com.nekolaska.Builder.databinding.FragmentProcessBinding
+import com.nekolaska.MainActivity
 import com.nekolaska.base.ProviderFragment
 import com.nekolaska.data.BuildOptions
-import com.nekolaska.data.InitConfig
 import com.nekolaska.data.ProjectItem
 import com.nekolaska.ktx.view.onClick
-
-private val invalidApkNameChars = Regex("""[\\/:*?"<>|\u0000-\u001f\u007f]""")
-private const val MAX_APK_BASENAME_BYTES = 180
-
-internal fun createApkName(appName: String, versionName: String): String {
-    val safeName = "${appName}_${versionName}"
-        .replace(invalidApkNameChars, "_")
-        .trim()
-        .trim('.')
-        .takeUtf8(MAX_APK_BASENAME_BYTES)
-        .trimEnd('.')
-        .ifBlank { "app" }
-    return "$safeName.apk"
-}
-
-private fun String.takeUtf8(maxBytes: Int): String = buildString {
-    var sourceIndex = 0
-    var byteCount = 0
-    while (sourceIndex < this@takeUtf8.length) {
-        val codePoint = this@takeUtf8.codePointAt(sourceIndex)
-        val text = String(Character.toChars(codePoint))
-        val size = text.toByteArray(Charsets.UTF_8).size
-        if (byteCount + size > maxBytes) break
-        append(text)
-        byteCount += size
-        sourceIndex += Character.charCount(codePoint)
-    }
-}
 
 class AppProcessFragment : ProviderFragment() {
     companion object {
         private const val ARG_PROJECT = "arg_project"
-        private const val ARG_CONFIG = "arg_config"
-        fun newInstance(project: ProjectItem, config: InitConfig) = AppProcessFragment().apply {
+        private const val ARG_TITLE = "arg_title"
+        private const val ARG_PACKAGE_VERSION = "arg_package_version"
+
+        fun newInstance(project: ProjectItem, title: String, packageVersion: String) = AppProcessFragment().apply {
             arguments = Bundle().apply {
                 putParcelable(ARG_PROJECT, project)
-                putParcelable(ARG_CONFIG, config)
+                putString(ARG_TITLE, title)
+                putString(ARG_PACKAGE_VERSION, packageVersion)
             }
         }
     }
@@ -60,19 +36,13 @@ class AppProcessFragment : ProviderFragment() {
         @Suppress("DEPRECATION")
         requireArguments().getParcelable(ARG_PROJECT)!!
     }
-    private val config: InitConfig by lazy {
-        @Suppress("DEPRECATION")
-        requireArguments().getParcelable(ARG_CONFIG)!!
-    }
     private var _binding: FragmentProcessBinding? = null
     private val binding get() = _binding!!
 
-    private val baseApkPackage: String
-        get() = "config".forPreference()
-            ?.getString(
-                "baseApkPackage",
-                "github.znzsofficial.neluaj"
-            )!!
+    private var openingReview = false
+    private val basePreferenceListener = SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
+        if (key == null || key == "baseApkPackage") updateBaseLabel()
+    }
 
     override fun onCreateView(
         inflater: LayoutInflater,
@@ -85,19 +55,30 @@ class AppProcessFragment : ProviderFragment() {
 
     override fun onResume() {
         super.onResume()
-        activity?.title = "Build"
+        activity?.setTitle(R.string.title_build_options)
+        openingReview = false
+        binding.startButton.isEnabled = true
+        "config".forPreference()?.registerOnSharedPreferenceChangeListener(basePreferenceListener)
+        updateBaseLabel()
+    }
+
+    override fun onPause() {
+        "config".forPreference()?.unregisterOnSharedPreferenceChangeListener(basePreferenceListener)
+        super.onPause()
+    }
+
+    private fun updateBaseLabel() {
+        _binding?.baseRuntimeInfo?.text = getString(R.string.base_runtime_status, requireContext().selectedBasePackage())
     }
 
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
         super.onViewCreated(view, savedInstanceState)
-        val selectedBasePackage = baseApkPackage
         applyBottomBarInsets()
 
         // 绑定顶部工程概览卡片
-        binding.projectName.text = config.appName.ifBlank { project.file.name }
-        val verStr = "${config.packageName} · ${config.versionName} (${config.versionCode})"
-        binding.projectPackageVersion.text = verStr
-        binding.baseRuntimeInfo.text = getString(R.string.base_runtime_status, selectedBasePackage)
+        val args = requireArguments()
+        binding.projectName.text = args.getString(ARG_TITLE)
+        binding.projectPackageVersion.text = args.getString(ARG_PACKAGE_VERSION)
         project.iconPath?.let { binding.projectIcon.load(it) }
 
         // 高级设置折叠逻辑
@@ -116,10 +97,10 @@ class AppProcessFragment : ProviderFragment() {
             binding.deDexOptionsContainer.visibility = if (checked) View.VISIBLE else View.GONE
         }
 
-        var buildStarted = false
         binding.startButton.onClick {
-            if (buildStarted) return@onClick
-            buildStarted = true
+            val mainActivity = activity as? MainActivity ?: return@onClick
+            if (openingReview || parentFragmentManager.isStateSaved || mainActivity.isFinishing) return@onClick
+            openingReview = true
             binding.startButton.isEnabled = false
             val options = BuildOptions(
                 compileLua = binding.compileSwitch.isChecked,
@@ -137,10 +118,8 @@ class AppProcessFragment : ProviderFragment() {
                 v3 = binding.chipV3.isChecked,
                 v4 = binding.chipV4.isChecked
             )
-            val mainActivity = activity as? com.nekolaska.MainActivity
-            if (mainActivity != null) {
-                mainActivity.setFragment(BuildExecutingFragment.newInstance(project, config, options))
-            }
+            val basePackage = mainActivity.selectedBasePackage()
+            mainActivity.setFragment(BuildExecutingFragment.newInstance(project, options, basePackage))
         }
     }
 

@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="title_storage_access">存储权限</string>
+    <string name="title_projects">项目</string>
+    <string name="title_project_settings">项目配置</string>
+    <string name="title_build_options">打包选项</string>
+    <string name="title_build">打包 APK</string>
+</resources>

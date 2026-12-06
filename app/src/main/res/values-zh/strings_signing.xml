@@ -1,0 +1,37 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="sign_save_explanation">保存设置会保留当前签名证书。更改后的凭据必须能解锁当前签名私钥。</string>
+    <string name="sign_generator_details">用于生成新密钥的证书信息</string>
+    <string name="sign_new_identity">生成新的签名密钥…</string>
+    <string name="sign_create_identity">生成密钥</string>
+    <string name="sign_confirm_new_identity">要使用此表中的设置生成新密钥吗？用新密钥签名的 APK 可能无法更新用当前密钥签名的应用。如需继续使用当前密钥，请先导出。</string>
+    <string name="sign_confirm_first_identity">要使用此表中的设置生成签名密钥吗？</string>
+    <string name="sign_identity_created">已生成新的签名密钥</string>
+    <string name="sign_import_key">导入 JKS…</string>
+    <string name="sign_import_explanation">输入所选 JKS 的凭据，以验证私钥并预览签名证书。</string>
+    <string name="sign_check_key">验证密钥</string>
+    <string name="sign_confirm_import_title">使用导入的签名密钥？</string>
+    <string name="sign_confirm_import">证书 SHA-256：\n%1$s\n\n此操作会更换当前签名密钥，可能导致使用当前密钥签名的应用无法更新。更换前可以导出当前密钥。</string>
+    <string name="sign_confirm_first_import">证书 SHA-256：\n%1$s\n\n要使用此密钥为后续构建签名吗？</string>
+    <string name="sign_backup_key">备份密钥</string>
+    <string name="sign_export_key_changed">签名密钥已更改，请重新开始导出以备份当前密钥。</string>
+    <string name="sign_export_no_key">当前没有可导出的签名密钥。请导入或生成密钥，或进行首次打包预检。</string>
+    <string name="sign_replace_key">使用此密钥</string>
+    <string name="sign_identity_imported">已导入签名密钥</string>
+    <string name="sign_import_picker_failed">无法打开系统文件选择器。</string>
+    <string name="sign_import_read_failed">无法读取所选文件。请选择可读取的 JKS 文件后重试。</string>
+    <string name="sign_alias_required">请输入密钥别名。</string>
+    <string name="sign_validity_invalid">请输入有效期年数（1–%1$d）。</string>
+    <string name="sign_new_credentials_required">生成新密钥需要输入密钥密码和密钥库密码。</string>
+    <string name="sign_no_key_save_credentials">当前没有可用于验证这些凭据的密钥。请导入 JKS 或生成新的签名密钥。</string>
+    <string name="sign_key_invalid">无法打开可用的私钥。请检查 JKS 文件、别名和两个密码。</string>
+    <string name="sign_credentials_different_certificate">此别名对应另一张证书。要使用它，请导入 JKS 并确认该证书。</string>
+    <string name="sign_settings_changed">签名设置已更改，请关闭并重新打开此对话框。</string>
+    <string name="sign_settings_unavailable">无法读取当前签名设置。</string>
+    <string name="sign_save_failed">无法保存签名设置。</string>
+    <string name="sign_replace_failed">无法更换签名密钥。</string>
+    <string name="sign_saving">正在保存设置…</string>
+    <string name="sign_generating">正在生成签名密钥…</string>
+    <string name="sign_validating">正在验证 JKS…</string>
+    <string name="sign_replacing">正在更换签名密钥…</string>
+</resources>

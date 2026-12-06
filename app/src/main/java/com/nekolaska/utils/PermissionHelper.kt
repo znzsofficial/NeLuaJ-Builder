@@ -3,6 +3,7 @@ package com.nekolaska.utils
 import android.Manifest
 import android.content.Context
 import android.content.pm.PermissionInfo
+import com.nekolaska.data.InitConfigContract
 import com.nekolaska.data.PermissionItem
 
 class PermissionHelper private constructor(context: Context) {
@@ -12,16 +13,17 @@ class PermissionHelper private constructor(context: Context) {
 
     // 获取所有的权限
     fun getPermissions(): MutableList<PermissionItem> {
-        val ret = mutableListOf<PermissionItem>()
+        val permissions = linkedMapOf<String, PermissionItem>()
         val clazz = Manifest.permission::class.java
-        clazz.declaredFields.forEach {
-            val value = it.get(null) as String
+        for (field in clazz.declaredFields) {
+            val value = field.get(null) as? String ?: continue
+            val key = InitConfigContract.normalizePermission(value) ?: continue
             if (!value.isSystemPermission) {
-                ret.add(PermissionItem(it.name, getName(value), false))
+                permissions[key] = PermissionItem(key, getName(value), false)
             }
         }
-        ret.add(PermissionItem("MANAGE_EXTERNAL_STORAGE", "管理外部存储", false))
-        return ret
+        permissions.putIfAbsent("MANAGE_EXTERNAL_STORAGE", PermissionItem("MANAGE_EXTERNAL_STORAGE", "管理外部存储", false))
+        return permissions.values.toMutableList()
     }
 
     fun getName(permission: String): String =

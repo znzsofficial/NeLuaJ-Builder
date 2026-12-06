@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="title_storage_access">儲存權限</string>
+    <string name="title_projects">專案</string>
+    <string name="title_project_settings">專案設定</string>
+    <string name="title_build_options">打包選項</string>
+    <string name="title_build">打包 APK</string>
+    <string name="build_history_title">打包記錄</string>
+
+    <string name="clear_cache">清除快取</string>
+    <string name="modify_base">設定基礎應用程式</string>
+    <string name="sign_config">簽章設定</string>
+    <string name="sign_export_key">匯出簽章金鑰</string>
+    <string name="sign_import_key">匯入 JKS…</string>
+    <string name="ask_clear_cache">要清除快取嗎？</string>
+    <string name="ask_modify_base">設定打包使用的基礎應用程式套件名稱</string>
+
+    <string name="need_permission">需要儲存權限才能讀取 Lua 專案並儲存 APK</string>
+    <string name="grant">授權</string>
+    <string name="next">下一步</string>
+</resources>

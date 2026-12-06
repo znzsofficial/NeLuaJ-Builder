@@ -19,4 +19,12 @@ data class BuildOptions(
     val v2: Boolean,
     val v3: Boolean,
     val v4: Boolean
-) : Parcelable
+) : Parcelable {
+    val signingSchemes: List<String>
+        get() = listOfNotNull(
+            "V1".takeIf { v1 },
+            "V2".takeIf { v2 },
+            "V3".takeIf { v3 },
+            "V4".takeIf { v4 }
+        )
+}

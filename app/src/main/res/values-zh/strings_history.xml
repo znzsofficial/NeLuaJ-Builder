@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="build_history_title">构建历史</string>
+    <string name="history_loading">正在读取构建记录</string>
+    <string name="history_empty">这个工程还没有构建记录。使用 Builder 导出的 APK 会显示在这里。</string>
+    <string name="history_limit">显示最近的 %1$d 次构建。更早的 APK 仍保存在构建目录。</string>
+    <string name="history_load_failed">无法读取构建记录。请检查文件访问权限后重试。</string>
+    <string name="history_retry">重试</string>
+    <string name="history_version">%1$s（%2$d）</string>
+    <string name="history_record_details">APK：%1$s\n导出时间：%2$s\n\n应用包名：%3$s\n基础运行时：%4$s\n签名方案：%5$s\n\n证书 SHA-256：\n%6$s</string>
+    <string name="history_verifying">正在核对 APK 和构建记录…</string>
+    <string name="history_verify_failed">无法核验此 APK。文件可能已被修改，或已移出构建目录。</string>
+    <string name="history_verify_interrupted">APK 核验已中断。请重新点「安装」或「分享 APK」。</string>
+    <string name="history_cache_full">已核验 APK 的缓存空间不足。缓存副本一天后过期，原 APK 仍在构建目录。</string>
+    <string name="history_share_failed">无法分享 APK</string>
+</resources>

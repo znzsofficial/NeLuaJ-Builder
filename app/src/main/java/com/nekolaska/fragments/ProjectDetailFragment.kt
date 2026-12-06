@@ -1,14 +1,18 @@
 package com.nekolaska.fragments
 
+import android.app.Dialog
 import android.content.Context
+import android.content.res.ColorStateList
 import android.os.Bundle
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
-import android.content.res.ColorStateList
+import androidx.appcompat.app.AlertDialog
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.updatePadding
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.ViewModelProvider
 import coil3.load
 import com.google.android.material.chip.Chip
 import com.google.android.material.color.MaterialColors
@@ -16,14 +20,16 @@ import com.nekolaska.Builder.R
 import com.nekolaska.Builder.databinding.FragmentDetailBinding
 import com.nekolaska.MainActivity
 import com.nekolaska.base.ProviderFragment
-import com.nekolaska.data.InitConfig
+import com.nekolaska.data.InitConfigFile
 import com.nekolaska.data.ProjectItem
+import com.nekolaska.data.StaleInitConfigException
+import com.nekolaska.ktx.io.InitConfigBusyException
+import com.nekolaska.data.manifestPermissionName
 import com.nekolaska.dialog.ConfigDialog
 import com.nekolaska.dialog.PermissionDialog
 import com.nekolaska.ktx.context.alertDialog
 import com.nekolaska.ktx.dialog.negativeButton
 import com.nekolaska.ktx.dialog.positiveButton
-import com.nekolaska.ktx.io.getChild
 import com.nekolaska.ktx.view.onClick
 import com.nekolaska.utils.PermissionHelper
 import com.nekolaska.utils.Toaster
@@ -42,7 +48,11 @@ class ProjectDetailFragment : ProviderFragment() {
         requireArguments().getParcelable(ARG_PROJECT)!!
     }
     private var colorPrimary by Delegates.notNull<Int>()
-    private lateinit var config: InitConfig
+    private val session by lazy { ViewModelProvider(this)[ProjectConfigSession::class.java] }
+    private val initFile get() = project.file.resolve("init.lua")
+    private var editDialog: Dialog? = null
+    private var configDialog: ConfigDialog? = null
+    private var notice: AlertDialog? = null
     private var _binding: FragmentDetailBinding? = null
     private val binding get() = _binding!!
 
@@ -57,7 +67,14 @@ class ProjectDetailFragment : ProviderFragment() {
 
     override fun onResume() {
         super.onResume()
-        activity?.title = "Config"
+        activity?.setTitle(R.string.title_project_settings)
+        if (editDialog != null) return
+        val restored = session.openForm
+        if (restored != null && session.editor != null) {
+            openConfigEditor(restored)
+        } else if (session.editor?.isDirty != true) {
+            reloadConfig()
+        }
     }
 
     override fun onAttach(context: Context) {
@@ -69,16 +86,23 @@ class ProjectDetailFragment : ProviderFragment() {
         )
     }
 
-    private fun refreshConfigViews() {
-        binding.valAppName.text = config.appName.ifBlank { project.file.name }
+    private fun refreshDraft() {
+        val config = session.editor?.draft
+        val visibility = if (config == null) View.GONE else View.VISIBLE
+        binding.configCard.visibility = visibility
+        binding.permissionCard.visibility = visibility
+        binding.saveButton.isEnabled = config != null
+        binding.buildButton.isEnabled = config != null
+        if (config == null) return
+        binding.valAppName.text = config.appName
         binding.valPackageName.text = config.packageName
         binding.valVersion.text = "${config.versionName} (${config.versionCode})"
         binding.valSdk.text = "Min: ${config.minSDK}  |  Target: ${config.targetSDK}"
         binding.valDebug.text = config.debuggable.toString()
+        refreshPermissions(config.userPermission)
     }
 
-    private fun refreshPermissions() {
-        val permissionList = config.userPermission
+    private fun refreshPermissions(permissionList: List<String>) {
         val chipGroup = binding.permissionChipGroup
         chipGroup.removeAllViews()
         if (permissionList.isEmpty()) {
@@ -90,8 +114,11 @@ class ProjectDetailFragment : ProviderFragment() {
             val helper = PermissionHelper.instance
             permissionList.forEach { perm ->
                 val chip = Chip(requireContext()).apply {
-                    val friendlyName = helper.getName("android.permission.$perm")
-                    text = if (friendlyName.isNotBlank() && friendlyName != perm) "$friendlyName ($perm)" else perm
+                    val manifestName = manifestPermissionName(perm)
+                    val friendlyName = manifestName?.let(helper::getName)
+                    text = if (!friendlyName.isNullOrBlank() && friendlyName != manifestName && friendlyName != perm) {
+                        "$friendlyName ($perm)"
+                    } else perm
                     isCheckable = false
                     isClickable = false
                     setChipBackgroundColorResource(android.R.color.transparent)
@@ -108,93 +135,139 @@ class ProjectDetailFragment : ProviderFragment() {
         }
     }
 
-    private fun getConfigFromFile() =
-        InitConfig.parse(requireContext(), project.file.getChild("init.lua")!!)
-
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
         super.onViewCreated(view, savedInstanceState)
-        val loadedConfig = runCatching { getConfigFromFile() }.getOrNull()
-        if (loadedConfig == null) {
-            Toaster.instance.show(R.string.error_invalid_config.strRes())
-            parentFragmentManager.popBackStack()
-            return
-        }
-        config = loadedConfig
         applyBottomBarInsets()
 
         // 顶部项目卡片
         binding.projectDirName.text = project.file.name
         binding.projectPath.text = project.file.absolutePath
         project.iconPath?.let { binding.projectIcon.load(it) }
+        binding.buildHistory.onClick {
+            activity<MainActivity> { setFragment(BuildHistoryFragment.newInstance(project)) }
+        }
 
         // 编辑配置入口
-        val openConfigEditor = {
-            ConfigDialog(requireActivity(), config) {
-                refreshConfigViews()
-            }
-        }
         binding.btnEditConfig.onClick { openConfigEditor() }
 
         // 编辑权限入口
-        val openPermissionEditor = {
-            PermissionDialog(requireActivity(), config) {
-                refreshPermissions()
+        binding.btnEditPermissions.onClick {
+            val editor = session.editor ?: return@onClick
+            val current = editor.draft.userPermission
+            editDialog = PermissionDialog(requireActivity(), viewLifecycleOwner, current) { selection ->
+                editDialog = null
+                editor.draft = editor.draft.copy(userPermission = selection)
+                if (_binding != null) refreshPermissions(editor.draft.userPermission)
             }
         }
-        binding.btnEditPermissions.onClick { openPermissionEditor() }
 
         // 保存文件
         binding.saveButton.onClick {
-            val file = project.file.getChild("init.lua")!!
-            val ok = config.dumpToFile(file.absolutePath)
-            Toaster.instance.show(
-                if (ok) R.string.save_success.strRes()
-                else R.string.save_fail.strRes()
-            )
+            val editor = session.editor ?: return@onClick
+            if (saveConfig(editor)) Toaster.instance.show(R.string.save_success.strRes())
         }
 
         // 下一步：前往打包配置
-        binding.buildButton.onClick {
-            activity<MainActivity> {
-                val validationErrors = config.validationErrors()
-                if (validationErrors.isNotEmpty()) {
-                    alertDialog(
-                        R.string.error_invalid_config.strRes(),
-                        validationErrors.joinToString("\n")
-                    ) {
-                        positiveButton(android.R.string.ok) { it.dismiss() }
-                    }
-                    return@activity
-                }
-                val fileConfig = runCatching { getConfigFromFile() }.getOrNull()
-                if (fileConfig == null) {
-                    Toaster.instance.show(R.string.error_invalid_config.strRes())
-                    return@activity
-                }
-                if (config != fileConfig) {
-                    alertDialog(
-                        R.string.config_not_save.strRes(),
-                        R.string.config_not_save_message.strRes()
-                    ) {
-                        positiveButton(R.string.save) {
-                            if (config.dumpToFile(project.file.getChild("init.lua")!!.absolutePath)) {
-                                setFragment(AppProcessFragment.newInstance(project, config))
-                            } else {
-                                Toaster.instance.show(R.string.save_fail.strRes())
-                            }
-                        }
-                        negativeButton(android.R.string.cancel) {
-                            it.dismiss()
-                        }
-                    }
-                } else {
-                    setFragment(AppProcessFragment.newInstance(project, config))
-                }
-            }
-        }
+        binding.buildButton.onClick { build() }
+        refreshDraft()
+    }
 
-        refreshConfigViews()
-        refreshPermissions()
+    private fun openConfigEditor(restored: ConfigDialog.Form? = null) {
+        val editor = session.editor ?: return
+        session.openForm = null
+        val editorDialog = ConfigDialog(requireActivity(), editor.draft, restored) { updated ->
+            editor.draft = updated
+            refreshDraft()
+        }
+        editorDialog.dialog.setOnDismissListener {
+            editDialog = null
+            configDialog = null
+        }
+        configDialog = editorDialog
+        editDialog = editorDialog.dialog
+    }
+
+    private fun reloadConfig(): InitConfigFile? {
+        val editor = try {
+            InitConfigFile.open(initFile)
+        } catch (error: Exception) {
+            if (session.editor?.isDirty != true) {
+                session.editor = null
+                refreshDraft()
+            }
+            showConfigError(R.string.error_invalid_config, error.message ?: error.toString())
+            return null
+        }
+        session.editor = editor
+        notice?.dismiss()
+        refreshDraft()
+        return editor
+    }
+
+    private fun saveConfig(editor: InitConfigFile): Boolean {
+        try {
+            editor.save()
+            refreshDraft()
+            return true
+        } catch (_: StaleInitConfigException) {
+            showStaleConfig()
+        } catch (_: InitConfigBusyException) {
+            showConfigError(R.string.save_fail, getString(R.string.config_save_busy))
+        } catch (error: Exception) {
+            showConfigError(R.string.save_fail, error.message ?: error.toString())
+        }
+        return false
+    }
+
+    private fun build() {
+        val editor = session.editor ?: return
+        if (!editor.isDirty) {
+            openBuildOptions()
+            return
+        }
+        try {
+            editor.requireUnchanged()
+        } catch (_: StaleInitConfigException) {
+            showStaleConfig()
+            return
+        }
+        notice = requireContext().alertDialog(
+            getString(R.string.config_not_save), getString(R.string.config_not_save_message)
+        ) {
+            positiveButton(R.string.save) { if (saveConfig(editor)) openBuildOptions() }
+            negativeButton(android.R.string.cancel) { it.dismiss() }
+        }
+    }
+
+    private fun openBuildOptions() {
+        val latest = reloadConfig() ?: return
+        val errors = latest.validationErrors()
+        if (errors.isNotEmpty()) {
+            showConfigError(R.string.error_invalid_config, errors.joinToString("\n"))
+            return
+        }
+        val config = latest.draft
+        val title = config.appName.ifBlank { project.file.name }
+        val packageVersion = "${config.packageName} · ${config.versionName} (${config.versionCode})"
+        activity<MainActivity> { setFragment(AppProcessFragment.newInstance(project, title, packageVersion)) }
+    }
+
+    private fun showStaleConfig() {
+        notice?.dismiss()
+        notice = requireContext().alertDialog(
+            getString(R.string.config_changed_title), getString(R.string.config_changed_message)
+        ) {
+            positiveButton(R.string.config_keep_editing) { it.dismiss() }
+            negativeButton(R.string.config_reload_discard) { reloadConfig() }
+        }
+    }
+
+    private fun showConfigError(title: Int, detail: String) {
+        val location = getString(R.string.config_open_in_ide, initFile.absolutePath)
+        notice?.dismiss()
+        notice = requireContext().alertDialog(getString(title), "$detail\n\n$location") {
+            positiveButton(android.R.string.ok) { it.dismiss() }
+        }
     }
 
     private fun applyBottomBarInsets() {
@@ -210,7 +283,18 @@ class ProjectDetailFragment : ProviderFragment() {
     }
 
     override fun onDestroyView() {
+        configDialog?.let { session.openForm = it.form() }
+        editDialog?.dismiss()
+        editDialog = null
+        configDialog = null
+        notice?.dismiss()
+        notice = null
         super.onDestroyView()
         _binding = null
     }
+}
+
+internal class ProjectConfigSession : ViewModel() {
+    var editor: InitConfigFile? = null
+    var openForm: ConfigDialog.Form? = null
 }

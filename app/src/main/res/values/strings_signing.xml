@@ -1,0 +1,37 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="sign_save_explanation">Save keeps the current signing certificate. Changed credentials must unlock its private key.</string>
+    <string name="sign_generator_details">Certificate details for future keys</string>
+    <string name="sign_new_identity">Generate new signing identity…</string>
+    <string name="sign_create_identity">Generate key</string>
+    <string name="sign_confirm_new_identity">Generate a new key using the settings in this form? Apps signed with the new key may no longer update apps signed with the current key. Export the current key first if you need to keep using it.</string>
+    <string name="sign_confirm_first_identity">Generate a signing key using the settings in this form?</string>
+    <string name="sign_identity_created">New signing identity created</string>
+    <string name="sign_import_key">Import JKS…</string>
+    <string name="sign_import_explanation">Enter the credentials for the selected JKS to check its private key and preview its signing certificate.</string>
+    <string name="sign_check_key">Check key</string>
+    <string name="sign_confirm_import_title">Use imported signing key?</string>
+    <string name="sign_confirm_import">Certificate SHA-256:\n%1$s\n\nUsing this key replaces the current signing identity. Apps signed with the current key may no longer accept updates. You can export the current key before replacing it.</string>
+    <string name="sign_confirm_first_import">Certificate SHA-256:\n%1$s\n\nUse this key to sign future builds?</string>
+    <string name="sign_backup_key">Back up key</string>
+    <string name="sign_export_key_changed">The signing key changed. Start the export again to back up the current key.</string>
+    <string name="sign_export_no_key">There is no signing key to export. Import or generate a key, or prepare your first build.</string>
+    <string name="sign_replace_key">Use this key</string>
+    <string name="sign_identity_imported">Signing key imported</string>
+    <string name="sign_import_picker_failed">Could not open the document picker.</string>
+    <string name="sign_import_read_failed">Could not read the selected document. Select a readable JKS file and try again.</string>
+    <string name="sign_alias_required">Enter the key alias.</string>
+    <string name="sign_validity_invalid">Enter the validity in years (1–%1$d).</string>
+    <string name="sign_new_credentials_required">Enter a key password and a keystore password to generate a new key.</string>
+    <string name="sign_no_key_save_credentials">There is no current key to check these credentials against. Import a JKS or generate a new signing identity to use them.</string>
+    <string name="sign_key_invalid">Could not open a usable private key. Check the JKS file, alias, and both passwords.</string>
+    <string name="sign_credentials_different_certificate">This alias selects a different certificate. Import the JKS and confirm that certificate to use it.</string>
+    <string name="sign_settings_changed">The signing settings changed. Close this dialog and open it again.</string>
+    <string name="sign_settings_unavailable">Could not open the current signing settings.</string>
+    <string name="sign_save_failed">Could not save the signing settings.</string>
+    <string name="sign_replace_failed">Could not change the signing key.</string>
+    <string name="sign_saving">Saving settings…</string>
+    <string name="sign_generating">Generating signing key…</string>
+    <string name="sign_validating">Checking the JKS…</string>
+    <string name="sign_replacing">Replacing signing key…</string>
+</resources>
