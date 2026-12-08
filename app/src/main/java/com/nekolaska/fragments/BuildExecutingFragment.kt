@@ -12,6 +12,7 @@ import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
 import androidx.activity.OnBackPressedCallback
+import androidx.appcompat.R as AppCompatR
 import androidx.core.view.isVisible
 import androidx.fragment.app.FragmentManager
 import androidx.lifecycle.ViewModel
@@ -20,7 +21,9 @@ import coil3.load
 import com.f3401pal.FileNode
 import com.f3401pal.TreeNode
 import com.f3401pal.TreeNodeFactory
+import com.google.android.material.R as MaterialR
 import com.google.android.material.button.MaterialButton
+import com.google.android.material.color.MaterialColors
 import com.nekolaska.Builder.R
 import com.nekolaska.Builder.databinding.FragmentBuildExecutingBinding
 import com.nekolaska.MainActivity
@@ -188,6 +191,7 @@ class BuildExecutingFragment : ProviderFragment() {
             if (displayedPhase != null) views.buildScroll.scrollTo(0, 0)
             displayedPhase = phase
             views.stateTitle.setText(phase.title)
+            renderStateTone(views, phase)
         }
 
         val description = when (phase) {
@@ -223,6 +227,20 @@ class BuildExecutingFragment : ProviderFragment() {
         renderActions(views, phase)
         renderLog(views)
         if (phase == BuildPhase.CLASS_SELECTION) showClassPickerIfNeeded(views)
+    }
+
+    private fun renderStateTone(views: FragmentBuildExecutingBinding, phase: BuildPhase) {
+        val failed = phase == BuildPhase.FAILED
+        val containerColor = if (failed) MaterialR.attr.colorErrorContainer else MaterialR.attr.colorSurfaceContainerLow
+        val titleColor = when (phase) {
+            BuildPhase.FAILED -> MaterialR.attr.colorOnErrorContainer
+            BuildPhase.SUCCEEDED -> AppCompatR.attr.colorPrimary
+            else -> MaterialR.attr.colorOnSurface
+        }
+        val descriptionColor = if (failed) MaterialR.attr.colorOnErrorContainer else MaterialR.attr.colorOnSurfaceVariant
+        views.stateCard.setCardBackgroundColor(MaterialColors.getColor(views.stateCard, containerColor))
+        views.stateTitle.setTextColor(MaterialColors.getColor(views.stateTitle, titleColor))
+        views.stateDescription.setTextColor(MaterialColors.getColor(views.stateDescription, descriptionColor))
     }
 
     private fun renderActions(views: FragmentBuildExecutingBinding, phase: BuildPhase) {
@@ -277,7 +295,11 @@ class BuildExecutingFragment : ProviderFragment() {
         views.projectName.text = prepared.config.appName
         views.reviewProject.text = getString(R.string.build_frozen_app, prepared.config.appName, context.displayIdentity(prepared.appIdentity))
         val luaMode = if (prepared.options.compileLua) R.string.build_lua_bytecode else R.string.build_lua_as_is
-        views.reviewOutput.text = "LuaJ/Builds/${prepared.apkName}\n${getString(luaMode)}"
+        val iconSource = if (prepared.project.icon != null) R.string.build_project_icon else R.string.build_base_icon
+        val welcomeSource = if (prepared.project.welcome != null) R.string.build_project_welcome else R.string.build_base_welcome
+        views.reviewOutput.text = listOf(
+            "LuaJ/Builds/${prepared.apkName}", getString(luaMode), getString(iconSource), getString(welcomeSource)
+        ).joinToString("\n")
         views.reviewBase.text = context.displayIdentity(prepared.base.identity)
         val certificate = prepared.certificateSha256
         views.reviewSigning.text = getString(

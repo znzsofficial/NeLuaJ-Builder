@@ -30,8 +30,12 @@
     <string name="sign_validating">JKS を検証中…</string>
     <string name="sign_replacing">署名鍵を置き換え中…</string>
     <string name="sign_close_manager">閉じる</string>
+    <string name="sign_current_key_section">現在の鍵</string>
+    <string name="sign_replace_key_section">鍵の置き換え</string>
+    <string name="sign_set_up_key_section">署名鍵の設定</string>
+    <string name="sign_fingerprint_label">証明書の SHA-256</string>
     <string name="sign_loading_identity">現在の署名 ID を読み込み中…</string>
-    <string name="sign_current_alias">現在の鍵のエイリアス：%1$s</string>
+    <string name="sign_current_alias">エイリアス：%1$s</string>
     <string name="sign_current_unreadable">エイリアス %1$s で現在の証明書を読み込めません。認証情報を編集するか、JKS をバックアップしてください。</string>
     <string name="sign_current_missing">現在使用できる JKS がありません。バックアップをインポートするか、新しい鍵を生成してください。</string>
     <string name="sign_edit_credentials">現在の鍵の認証情報を編集</string>

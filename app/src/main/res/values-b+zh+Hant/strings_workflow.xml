@@ -50,6 +50,7 @@
     <string name="workflow_signing_no_key">找不到簽章金鑰</string>
     <string name="workflow_signing_unavailable">無法讀取目前的金鑰</string>
     <string name="workflow_signing_identity_summary">%1$s · SHA-256 %2$s…</string>
+    <string name="workflow_signing_sdk_hint">根據上次從 init.lua 讀取的 SDK 設定：\n%1$s</string>
     <string name="workflow_signing_schemes">APK 簽章配置</string>
     <string name="workflow_no_schemes">未選取簽章配置</string>
     <string name="workflow_expanded">已展開</string>

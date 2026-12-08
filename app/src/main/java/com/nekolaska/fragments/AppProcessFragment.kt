@@ -219,15 +219,21 @@ class AppProcessFragment : ProviderFragment() {
         getString(if (expanded) R.string.workflow_expanded else R.string.workflow_collapsed)
 
     private fun updateSchemesLabel() {
+        val context = requireContext()
         val options = readOptions()
         val schemes = options.signingSchemes
         binding.schemesSummary.text = if (schemes.isEmpty()) getString(R.string.workflow_no_schemes)
             else schemes.joinToString(", ")
         val args = requireArguments()
         val minSdk = args.getInt(ARG_MIN_SDK).takeIf { args.containsKey(ARG_MIN_SDK) }
-        val problem = signingSchemeProblem(requireContext(), minSdk, args.getInt(ARG_TARGET_SDK), options)
-        binding.signingIssue.text = problem
-        binding.signingIssue.isVisible = problem != null
+        val targetSdk = args.getInt(ARG_TARGET_SDK).takeIf { args.containsKey(ARG_TARGET_SDK) }
+        // Only preflight can enforce SDK checks against the frozen project.
+        val problem = signingSchemeProblem(context, options)
+        val hint = problem ?: signingSchemeProblem(context, options, minSdk, targetSdk)?.let {
+            getString(R.string.workflow_signing_sdk_hint, it)
+        }
+        binding.signingIssue.text = hint
+        binding.signingIssue.isVisible = hint != null
         binding.startButton.isEnabled = !openingReview && problem == null
     }
 

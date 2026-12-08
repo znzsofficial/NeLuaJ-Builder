@@ -32,8 +32,12 @@
     <string name="sign_replacing">Replacing signing key…</string>
     <string name="sign_manager_title">Signing manager</string>
     <string name="sign_close_manager">Close</string>
+    <string name="sign_current_key_section">Current key</string>
+    <string name="sign_replace_key_section">Replace key</string>
+    <string name="sign_set_up_key_section">Set up a key</string>
+    <string name="sign_fingerprint_label">Certificate SHA-256</string>
     <string name="sign_loading_identity">Reading current signing identity…</string>
-    <string name="sign_current_alias">Current key alias: %1$s</string>
+    <string name="sign_current_alias">Alias: %1$s</string>
     <string name="sign_current_unreadable">Cannot read the current certificate with alias %1$s. Edit the credentials or back up the JKS.</string>
     <string name="sign_current_missing">No current JKS is available. Import an existing backup or generate a key.</string>
     <string name="sign_edit_credentials">Edit current key credentials</string>

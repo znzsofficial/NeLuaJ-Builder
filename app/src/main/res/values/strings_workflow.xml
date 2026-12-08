@@ -50,6 +50,7 @@
     <string name="workflow_signing_no_key">No signing key found</string>
     <string name="workflow_signing_unavailable">Could not read the current key</string>
     <string name="workflow_signing_identity_summary">%1$s · SHA-256 %2$s…</string>
+    <string name="workflow_signing_sdk_hint">Based on the SDK values last loaded from init.lua:\n%1$s</string>
     <string name="workflow_signing_schemes">APK signature schemes</string>
     <string name="workflow_no_schemes">No schemes selected</string>
     <string name="workflow_expanded">Expanded</string>

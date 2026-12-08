@@ -75,11 +75,9 @@ internal class SignConfigDialog(
                 settings.hasKey -> activity.getString(R.string.sign_current_unreadable, settings.config.credentials.alias)
                 else -> activity.getString(R.string.sign_current_missing)
             }
-            binding.identityActions.isVisible = true
-            binding.currentFingerprint.isVisible = fingerprint != null
-            binding.copyFingerprint.isVisible = fingerprint != null
+            binding.fingerprintDetails.isVisible = fingerprint != null
             if (fingerprint != null) {
-                binding.currentFingerprint.text = activity.getString(R.string.build_certificate_fingerprint, fingerprint.groupDigest())
+                binding.currentFingerprint.text = fingerprint.groupDigest()
                 binding.copyFingerprint.setOnClickListener {
                     binding.root.copyBuildValue(R.string.build_copy_certificate, fingerprint, R.string.build_certificate_copied)
                 }
@@ -91,6 +89,9 @@ internal class SignConfigDialog(
             }
             binding.exportKey.isVisible = settings.hasKey
             binding.exportKey.setOnClickListener { exportCurrentKey(settings) }
+            binding.replacementHeading.setText(
+                if (settings.hasKey) R.string.sign_replace_key_section else R.string.sign_set_up_key_section
+            )
             binding.generateKey.setOnClickListener {
                 dialog.dismiss()
                 showGenerate(identity)
@@ -100,6 +101,7 @@ internal class SignConfigDialog(
                 dialog.dismiss()
                 openImportPicker?.invoke()
             }
+            binding.identityActions.isVisible = true
         }
         dialog.dismissOnDestroy { loading.cancel() }
     }

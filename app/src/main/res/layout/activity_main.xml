@@ -15,6 +15,7 @@
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:minHeight="?attr/actionBarSize"
+            app:navigationIconTint="?attr/colorOnSurfaceVariant"
             app:titleCentered="false" />
 
     </com.google.android.material.appbar.AppBarLayout>

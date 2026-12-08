@@ -201,20 +201,22 @@ internal fun prepareBuild(
         val location = context.getString(R.string.config_open_in_ide, source.resolve("init.lua").absolutePath)
         throw IOException("$message\n\n$location", error)
     }
-    signingSchemeProblem(context, config.minSDK, config.targetSDK, options)?.let { throw IOException(it) }
+    signingSchemeProblem(context, options, config.minSDK, config.targetSDK)?.let { throw IOException(it) }
     val apkName = createApkName(config.appName, config.versionName, config.packageName, config.versionCode)
     project.prepareLua(base.tryLoopTransferAbi, checkActive)
     checkActive()
     return BuildPreflight(base, project, config, options, MySigner(context).certificateSha256(), apkName, projectPath)
 }
 
-internal fun signingSchemeProblem(context: Context, minSdk: Int?, targetSdk: Int, options: BuildOptions): String? {
+internal fun signingSchemeProblem(
+    context: Context, options: BuildOptions, minSdk: Int? = null, targetSdk: Int? = null
+): String? {
     return when {
         options.v4 && !options.v2 && !options.v3 -> context.getString(R.string.build_error_v4_needs_apk_signature)
         !options.v1 && !options.v2 && !options.v3 -> context.getString(R.string.build_error_no_signature)
         minSdk != null && !options.v1 && (minSdk < 24 || (!options.v2 && minSdk < 28)) ->
             context.getString(R.string.build_error_signature_min_sdk, minSdk)
-        targetSdk >= 30 && !options.v2 && !options.v3 ->
+        targetSdk != null && targetSdk >= 30 && !options.v2 && !options.v3 ->
             context.getString(R.string.build_error_signature_target_sdk, targetSdk)
         else -> null
     }

@@ -50,6 +50,7 @@
     <string name="workflow_signing_no_key">署名鍵が見つかりません</string>
     <string name="workflow_signing_unavailable">現在の署名鍵を読み込めませんでした</string>
     <string name="workflow_signing_identity_summary">%1$s · SHA-256 %2$s…</string>
+    <string name="workflow_signing_sdk_hint">init.lua から最後に読み込んだ SDK 設定に基づく注意事項：\n%1$s</string>
     <string name="workflow_signing_schemes">APK 署名方式</string>
     <string name="workflow_no_schemes">署名方式が選択されていません</string>
     <string name="workflow_expanded">展開済み</string>

@@ -32,8 +32,12 @@
     <string name="sign_replacing">正在更换签名密钥…</string>
     <string name="sign_manager_title">签名管理</string>
     <string name="sign_close_manager">关闭</string>
+    <string name="sign_current_key_section">当前密钥</string>
+    <string name="sign_replace_key_section">更换密钥</string>
+    <string name="sign_set_up_key_section">设置签名密钥</string>
+    <string name="sign_fingerprint_label">证书 SHA-256</string>
     <string name="sign_loading_identity">正在读取当前签名身份…</string>
-    <string name="sign_current_alias">当前密钥别名：%1$s</string>
+    <string name="sign_current_alias">别名：%1$s</string>
     <string name="sign_current_unreadable">无法用别名 %1$s 读取当前证书。可以修正凭据或备份 JKS。</string>
     <string name="sign_current_missing">当前没有可用的 JKS。可以导入现有备份或生成密钥。</string>
     <string name="sign_edit_credentials">编辑当前密钥凭据</string>

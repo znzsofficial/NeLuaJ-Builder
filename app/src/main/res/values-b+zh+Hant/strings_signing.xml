@@ -30,8 +30,12 @@
     <string name="sign_validating">正在驗證 JKS…</string>
     <string name="sign_replacing">正在更換簽章金鑰…</string>
     <string name="sign_close_manager">關閉</string>
+    <string name="sign_current_key_section">目前的金鑰</string>
+    <string name="sign_replace_key_section">更換金鑰</string>
+    <string name="sign_set_up_key_section">設定簽章金鑰</string>
+    <string name="sign_fingerprint_label">憑證 SHA-256</string>
     <string name="sign_loading_identity">正在讀取目前的簽章身分…</string>
-    <string name="sign_current_alias">目前的金鑰別名：%1$s</string>
+    <string name="sign_current_alias">別名：%1$s</string>
     <string name="sign_current_unreadable">無法用別名 %1$s 讀取目前的憑證。可以修正認證資訊或備份 JKS。</string>
     <string name="sign_current_missing">目前沒有可用的 JKS。可以匯入現有備份或產生金鑰。</string>
     <string name="sign_edit_credentials">編輯目前金鑰的認證資訊</string>

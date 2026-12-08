@@ -102,7 +102,6 @@ class BuildHistoryFragment : ProviderFragment() {
     private fun loadHistory(views: FragmentBuildHistoryBinding, adapter: HistoryAdapter) {
         loadJob?.cancel()
         views.historyProgress.isVisible = true
-        views.historyHint.isVisible = false
         views.historyStatus.isVisible = false
         views.historyRetry.isVisible = false
         loadJob = viewLifecycleOwner.lifecycleScope.launch {
@@ -118,7 +117,6 @@ class BuildHistoryFragment : ProviderFragment() {
                     readBuildHistory(storage, historyProjectPath(folder, storage), savedPackage) { job.ensureActive() }
                 }
                 adapter.submitList(entries)
-                views.historyHint.isVisible = entries.isNotEmpty()
                 if (entries.isEmpty()) {
                     views.historyStatus.setText(R.string.history_empty)
                     views.historyStatus.isVisible = true
@@ -146,6 +144,7 @@ class BuildHistoryFragment : ProviderFragment() {
         val receipt = ItemBuildHistoryReceiptBinding.inflate(layoutInflater)
         val file = Environment.getExternalStorageDirectory().resolve("LuaJ/Builds").resolve(target.apkName)
         receipt.bindReceipt(target, file, entry.base, entry.schemes, entry.modifiedAt)
+        receipt.historyHandoffHint.isVisible = true
         val content = ScrollView(context).apply {
             val inset = 24f.dp.toInt()
             setPadding(inset, 8f.dp.toInt(), inset, 0)

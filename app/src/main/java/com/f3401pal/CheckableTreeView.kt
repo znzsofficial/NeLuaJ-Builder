@@ -111,7 +111,7 @@ class TreeAdapter<T : Checkable>(private val indentation: Int) :
                 removeCount++
                 if (cur.isExpanded) {
                     cur.getChildren().forEach { removeChildrenFrom(it) }
-                    node.isExpanded = false
+                    cur.isExpanded = false
                 }
             }
             node.getChildren().forEach { removeChildrenFrom(it) }
@@ -181,4 +181,3 @@ class TreeAdapter<T : Checkable>(private val indentation: Int) :
 
     }
 }
-
