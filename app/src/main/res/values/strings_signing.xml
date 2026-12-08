@@ -1,19 +1,15 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="sign_save_explanation">Save keeps the current signing certificate. Changed credentials must unlock its private key.</string>
-    <string name="sign_generator_details">Certificate details for future keys</string>
+    <string name="sign_generator_details">New certificate details</string>
     <string name="sign_new_identity">Generate new signing identity…</string>
-    <string name="sign_create_identity">Generate key</string>
-    <string name="sign_confirm_new_identity">Generate a new key using the settings in this form? Apps signed with the new key may no longer update apps signed with the current key. Export the current key first if you need to keep using it.</string>
-    <string name="sign_confirm_first_identity">Generate a signing key using the settings in this form?</string>
+    <string name="sign_create_identity">Generate and preview</string>
     <string name="sign_identity_created">New signing identity created</string>
     <string name="sign_import_key">Import JKS…</string>
     <string name="sign_import_explanation">Enter the credentials for the selected JKS to check its private key and preview its signing certificate.</string>
     <string name="sign_check_key">Check key</string>
     <string name="sign_confirm_import_title">Use imported signing key?</string>
-    <string name="sign_confirm_import">Certificate SHA-256:\n%1$s\n\nUsing this key replaces the current signing identity. Apps signed with the current key may no longer accept updates. You can export the current key before replacing it.</string>
-    <string name="sign_confirm_first_import">Certificate SHA-256:\n%1$s\n\nUse this key to sign future builds?</string>
-    <string name="sign_backup_key">Back up key</string>
+    <string name="sign_backup_key">Back up current JKS</string>
     <string name="sign_export_key_changed">The signing key changed. Start the export again to back up the current key.</string>
     <string name="sign_export_no_key">There is no signing key to export. Import or generate a key, or prepare your first build.</string>
     <string name="sign_replace_key">Use this key</string>
@@ -34,4 +30,24 @@
     <string name="sign_generating">Generating signing key…</string>
     <string name="sign_validating">Checking the JKS…</string>
     <string name="sign_replacing">Replacing signing key…</string>
+    <string name="sign_manager_title">Signing manager</string>
+    <string name="sign_close_manager">Close</string>
+    <string name="sign_loading_identity">Reading current signing identity…</string>
+    <string name="sign_current_alias">Current key alias: %1$s</string>
+    <string name="sign_current_unreadable">Cannot read the current certificate with alias %1$s. Edit the credentials or back up the JKS.</string>
+    <string name="sign_current_missing">No current JKS is available. Import an existing backup or generate a key.</string>
+    <string name="sign_edit_credentials">Edit current key credentials</string>
+    <string name="sign_generate_form_title">Generate a signing key</string>
+    <string name="sign_generate_explanation">Set up a candidate key and review its fingerprint before using it. Saving certificate defaults leaves the current key and credentials in place.</string>
+    <string name="sign_save_generation_defaults">Save certificate defaults</string>
+    <string name="sign_generate_failed">Could not generate the key. Check the certificate fields and both passwords.</string>
+    <string name="sign_import_form_title">Check the selected JKS</string>
+    <string name="sign_confirm_generated_title">Use the generated key?</string>
+    <string name="sign_current_certificate">Current SHA-256:\n%1$s</string>
+    <string name="sign_candidate_certificate">Candidate SHA-256:\n%1$s</string>
+    <string name="sign_same_comparison">The certificates match. Using this key replaces the stored JKS and credentials while keeping the signing identity.</string>
+    <string name="sign_different_comparison">The certificates differ. APKs signed with this key cannot update apps signed with the current key.</string>
+    <string name="sign_unknown_comparison">The current fingerprint is unavailable. If the certificates differ, future APKs cannot update apps signed with the current key.</string>
+    <string name="sign_no_current_comparison">Use this certificate for future builds? Updates to previously installed apps still require a matching certificate.</string>
+    <string name="sign_replace_backup_hint">Save a copy of the current JKS before replacing it. Keep its alias and passwords separately so you can restore it.</string>
 </resources>

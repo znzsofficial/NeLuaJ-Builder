@@ -152,6 +152,13 @@ class MySigner internal constructor(filesDir: File, private val prefs: SharedPre
         openSigningKeyLocked(allowCreate = true).certificateSha256
     }
 
+    /** Read the registered identity for display without provisioning a signing key. */
+    internal fun currentCertificateSha256(expected: SigningSettings): String? = synchronized(keyLock) {
+        requireCurrentSettingsLocked(expected)
+        if (!expected.hasKey) return@synchronized null
+        loadSigningKey(readCurrentKeyLocked(), expected.config.credentials).certificateSha256
+    }
+
     fun start(
         input: String, output: String,
         v1: Boolean = true,

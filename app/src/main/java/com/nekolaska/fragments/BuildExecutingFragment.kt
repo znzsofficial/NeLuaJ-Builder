@@ -1,9 +1,8 @@
 package com.nekolaska.fragments
 
-import android.content.ClipData
-import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.os.Bundle
 import android.os.Environment
 import android.os.Handler
@@ -13,28 +12,41 @@ import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
 import androidx.activity.OnBackPressedCallback
+import androidx.core.view.isVisible
+import androidx.fragment.app.FragmentManager
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import coil3.load
+import com.f3401pal.FileNode
+import com.f3401pal.TreeNode
+import com.f3401pal.TreeNodeFactory
+import com.google.android.material.button.MaterialButton
 import com.nekolaska.Builder.R
 import com.nekolaska.Builder.databinding.FragmentBuildExecutingBinding
-import com.nekolaska.apk.ApkIdentity
+import com.nekolaska.MainActivity
 import com.nekolaska.apk.ApkHandoffTarget
 import com.nekolaska.apk.BuildPreflight
 import com.nekolaska.apk.BuildStage
 import com.nekolaska.apk.BuildWorkspace
 import com.nekolaska.apk.ExportedApk
+import com.nekolaska.apk.InvalidSigningKeyException
+import com.nekolaska.apk.MissingSigningKeyException
 import com.nekolaska.apk.PreparedBaseChangedException
 import com.nekolaska.apk.SigningIdentityChangedException
 import com.nekolaska.apk.buildConfirmedApk
 import com.nekolaska.apk.prepareBuild
 import com.nekolaska.base.ProviderFragment
 import com.nekolaska.data.BuildOptions
+import com.nekolaska.data.InitConfigException
 import com.nekolaska.data.ProjectItem
 import com.nekolaska.dialog.SelectDialog
-import com.nekolaska.ktx.view.onClick
-import com.nekolaska.utils.Toaster
+import com.nekolaska.ktx.io.LuaConfigParseException
+import com.nekolaska.ktx.view.applyNavigationBarPadding
 import com.nekolaska.utils.ApkHandoff
+import com.nekolaska.utils.Toaster
+import com.nekolaska.utils.copyBuildValue
+import com.nekolaska.utils.displayIdentity
+import com.nekolaska.utils.groupDigest
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
@@ -46,9 +58,9 @@ import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import org.luaj.LuaError
 import java.io.File
 import java.io.IOException
-import java.util.Locale
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicReference
 
@@ -57,18 +69,19 @@ class BuildExecutingFragment : ProviderFragment() {
         private const val ARG_PROJECT = "arg_project"
         private const val ARG_OPTIONS = "arg_options"
         private const val ARG_BASE_PACKAGE = "arg_base_package"
+        private const val ARG_TITLE = "arg_title"
+        private const val STATE_LOG_EXPANDED = "build_log_expanded"
+        private const val STATE_CERTIFICATE_EXPANDED = "build_certificate_expanded"
 
-        fun newInstance(
-            project: ProjectItem,
-            options: BuildOptions,
-            basePackage: String
-        ) = BuildExecutingFragment().apply {
-            arguments = Bundle().apply {
-                putParcelable(ARG_PROJECT, project)
-                putParcelable(ARG_OPTIONS, options)
-                putString(ARG_BASE_PACKAGE, basePackage)
+        fun newInstance(project: ProjectItem, options: BuildOptions, basePackage: String, title: String) =
+            BuildExecutingFragment().apply {
+                arguments = Bundle().apply {
+                    putParcelable(ARG_PROJECT, project)
+                    putParcelable(ARG_OPTIONS, options)
+                    putString(ARG_BASE_PACKAGE, basePackage)
+                    putString(ARG_TITLE, title)
+                }
             }
-        }
     }
 
     private val project: ProjectItem by lazy {
@@ -81,478 +94,620 @@ class BuildExecutingFragment : ProviderFragment() {
     }
 
     private var _binding: FragmentBuildExecutingBinding? = null
-    private val binding get() = _binding!!
-
     private val session by lazy { ViewModelProvider(this)[BuildSession::class.java] }
-    private val apkHandoff = ApkHandoff(this)
+    private val apkHandoff = ApkHandoff(this, { _binding?.bottomActions }, ::updateHandoffActions)
     private var classDialog: SelectDialog? = null
-    private var displayedIcon: File? = null
+    private var displayedPhase: BuildPhase? = null
+    private var logExpanded = false
+    private var certificateExpanded = false
+    private var leaving = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         apkHandoff.restore(savedInstanceState)
+        logExpanded = savedInstanceState?.getBoolean(STATE_LOG_EXPANDED) == true
+        certificateExpanded = savedInstanceState?.getBoolean(STATE_CERTIFICATE_EXPANDED) == true
     }
 
     override fun onSaveInstanceState(outState: Bundle) {
         super.onSaveInstanceState(outState)
         apkHandoff.save(outState)
+        outState.putBoolean(STATE_LOG_EXPANDED, logExpanded)
+        outState.putBoolean(STATE_CERTIFICATE_EXPANDED, certificateExpanded)
     }
 
-    override fun onCreateView(
-        inflater: LayoutInflater,
-        container: ViewGroup?,
-        savedInstanceState: Bundle?
-    ): View {
-        _binding = FragmentBuildExecutingBinding.inflate(inflater, container, false)
-        return binding.root
-    }
+    override fun onCreateView(inflater: LayoutInflater, container: ViewGroup?, savedInstanceState: Bundle?): View =
+        FragmentBuildExecutingBinding.inflate(inflater, container, false).also { _binding = it }.root
 
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
         super.onViewCreated(view, savedInstanceState)
-        activity?.setTitle(R.string.title_build)
+        val views = checkNotNull(_binding)
+        leaving = false
+        view.applyNavigationBarPadding(views.buildContent)
+        views.projectName.text = requireArguments().getString(ARG_TITLE) ?: project.file.name
+        project.iconPath?.let { views.projectIcon.load(it) }
 
         requireActivity().onBackPressedDispatcher.addCallback(
             viewLifecycleOwner,
             object : OnBackPressedCallback(true) {
                 override fun handleOnBackPressed() {
-                    if (!session.running) {
-                        isEnabled = false
-                        requireActivity().onBackPressedDispatcher.onBackPressed()
-                    } else {
-                        cancelBuild()
+                    when {
+                        session.phase.canCancel -> session.cancel(requireContext())
+                        session.phase != BuildPhase.CANCELLING -> returnToOptions()
                     }
                 }
             }
         )
 
-        // 折叠日志处理
-        var logExpanded = false
-        binding.logHeader.onClick {
+        views.toggleLog.setOnClickListener {
             logExpanded = !logExpanded
-            binding.logContainer.visibility = if (logExpanded) View.VISIBLE else View.GONE
-            binding.logArrow.animate()
-                .rotation(if (logExpanded) 90f else 0f)
-                .setDuration(200)
-                .start()
+            renderLog(views)
         }
-
-        binding.confirmBuild.onClick {
-            if (session.awaitingConfirmation) {
-                session.awaitingConfirmation = false
-                session.confirmation.complete(Unit)
-                render()
+        views.copyLog.setOnClickListener {
+            views.root.copyBuildValue(R.string.build_copy_log, session.logText(), R.string.build_log_copied)
+        }
+        views.toggleCertificate.setOnClickListener {
+            certificateExpanded = !certificateExpanded
+            renderCertificate(views)
+        }
+        views.copyCertificate.setOnClickListener {
+            session.preflight?.let { prepared ->
+                views.root.copyBuildValue(R.string.build_copy_certificate, prepared.certificateSha256, R.string.build_certificate_copied)
             }
         }
-        binding.cancelReview.onClick { cancelBuild() }
-        binding.btnCancel.onClick { cancelBuild() }
-        binding.btnInstall.onClick {
-            handoffExport(install = true)
-        }
-        binding.btnShare.onClick {
-            handoffExport(install = false)
-        }
-        binding.btnOpenFolder.onClick {
-            session.exportedApk?.file?.parentFile?.let { openFolder(it) }
-        }
-        binding.btnDone.onClick {
-            parentFragmentManager.popBackStack()
+        views.receipt.shareApk.setOnClickListener { handoffExport(install = false) }
+        views.btnHistory.setOnClickListener {
+            if (leaving || parentFragmentManager.isStateSaved) return@setOnClickListener
+            leaving = true
+            activity<MainActivity> { setFragment(BuildHistoryFragment.newInstance(project)) }
         }
 
-        // 失败状态按钮
-        binding.btnCopyError.onClick {
-            val cm = requireContext().getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-            cm.setPrimaryClip(ClipData.newPlainText("Build Error", session.failureDetail))
-            Toaster.instance.show(getString(R.string.build_error_copied))
+        session.listener = ::render
+        if (!session.hasAttempt) {
+            val initialBase = requireArguments().getString(ARG_BASE_PACKAGE)
+            if (savedInstanceState != null || initialBase == null) session.showInterrupted()
+            else startBuild(initialBase)
         }
-        binding.btnRetry.onClick {
-            if (!session.running) startBuild(requireContext().selectedBasePackage())
-        }
-        binding.btnEditOptions.onClick { parentFragmentManager.popBackStack() }
-
-        session.listener = { render() }
         render()
-        when {
-            session.job != null -> Unit
-            savedInstanceState != null -> showInterrupted()
-            else -> requireArguments().getString(ARG_BASE_PACKAGE)?.let(::startBuild) ?: showInterrupted()
-        }
     }
 
     override fun onResume() {
         super.onResume()
+        activity?.setTitle(R.string.title_build)
         render()
         apkHandoff.onResume()
     }
 
-    private fun showInterrupted() {
-        session.running = false
-        session.failureStep = getString(R.string.build_check_inputs)
-        session.failureMessage = getString(R.string.build_review_interrupted)
-        session.failureDetail = session.failureMessage.orEmpty()
-        render()
-    }
-
-    private fun cancelBuild() {
-        if (!session.running || session.cancelRequested) return
-        session.cancelRequested = true
-        session.awaitingConfirmation = false
-        classDialog?.dismiss()
-        classDialog = null
-        session.job?.cancel()
-        render()
-    }
-
     private fun render() {
-        if (_binding == null) return
-        if (session.cancelled && isResumed && !parentFragmentManager.isStateSaved) {
-            session.cancelled = false
-            parentFragmentManager.popBackStack()
-            return
+        val views = _binding ?: return
+        val phase = session.phase
+        if (phase != BuildPhase.CLASS_SELECTION) closeClassPicker()
+        if (phase == BuildPhase.CANCELLED && isResumed) returnToOptions()
+        val phaseChanged = phase != displayedPhase
+        if (phaseChanged) {
+            if (displayedPhase != null) views.buildScroll.scrollTo(0, 0)
+            displayedPhase = phase
+            views.stateTitle.setText(phase.title)
         }
-        val preflight = session.preflight
-        binding.projectName.text = preflight?.config?.appName ?: project.file.name
-        binding.projectPackageVersion.text = preflight?.appIdentity?.displayString()
-        binding.projectPackageVersion.visibility = if (preflight != null) View.VISIBLE else View.GONE
-        val icon = preflight?.project?.icon?.takeIf { session.running || it == displayedIcon }
-        binding.projectIcon.visibility = if (icon != null) View.VISIBLE else View.GONE
-        if (icon != displayedIcon) {
-            displayedIcon = icon
-            binding.projectIcon.load(icon)
-        }
-        binding.logText.text = session.logText()
-        binding.currentStepTitle.text = if (session.cancelRequested) getString(R.string.build_cancelling)
-            else session.stepTitle.ifBlank { getString(R.string.build_check_inputs) }
-        binding.stepProgress.setProgressCompat(session.stepIndex, true)
-        binding.stepSummary.text = getString(R.string.build_progress_steps, session.stepIndex, binding.stepProgress.max)
-        binding.btnCancel.isEnabled = !session.cancelRequested
-        binding.cardBuilding.visibility = if (session.running && !session.awaitingConfirmation) View.VISIBLE else View.GONE
-        binding.cardReview.visibility = if (session.awaitingConfirmation) View.VISIBLE else View.GONE
-        binding.cardSuccess.visibility = if (session.exportedApk != null) View.VISIBLE else View.GONE
-        binding.cardFailure.visibility = if (session.failureStep != null) View.VISIBLE else View.GONE
-        if (session.awaitingConfirmation && preflight != null) {
-            binding.reviewBase.text = preflight.base.identity.displayString()
-            binding.reviewAssets.text = listOf(
-                if (icon != null) R.string.build_project_icon else R.string.build_base_icon,
-                if (preflight.project.welcome != null) R.string.build_project_welcome else R.string.build_base_welcome,
-                if (preflight.options.compileLua) R.string.build_lua_bytecode else R.string.build_lua_as_is
-            ).joinToString("\n") { getString(it) }
-            binding.reviewSigningSchemes.text = preflight.options.signingSchemes.joinToString(", ")
-            binding.reviewCertificate.text = getString(R.string.build_certificate_fingerprint, preflight.certificateSha256)
-        }
-        session.exportedApk?.let { apk ->
-            binding.successApkName.text = apk.file.name
-            val sizeMb = apk.bytes.toDouble() / (1024 * 1024)
-            binding.successApkSize.text = getString(
-                R.string.build_artifact_size,
-                String.format(Locale.US, "%.2f MB", sizeMb)
+
+        val description = when (phase) {
+            BuildPhase.BUILDING -> getString(session.stageTitle)
+            BuildPhase.FAILED -> session.failure?.message?.let { getString(R.string.build_failed_at, getString(session.stageTitle)) }
+            BuildPhase.CLASS_SELECTION -> getString(
+                if (session.classRequest?.tree == null) R.string.build_reading_classes else R.string.build_waiting_classes_hint
             )
-            binding.successApkPath.text = getString(R.string.build_artifact_path, apk.file.absolutePath)
+            else -> phase.hint?.let(::getString)
         }
-        session.failureStep?.let { binding.failureStep.text = getString(R.string.build_failed_at, it) }
-        binding.failureMessage.text = session.failureMessage
-        showClassPickerIfNeeded()
+        if (views.stateDescription.text != description) views.stateDescription.text = description
+        views.stateDescription.isVisible = description != null
+        views.stepProgress.isVisible = phase == BuildPhase.PREFLIGHT || phase == BuildPhase.BUILDING
+        views.review.isVisible = phase == BuildPhase.REVIEW
+        views.buildReceipt.isVisible = phase == BuildPhase.SUCCEEDED
+        views.failureMessage.isVisible = phase == BuildPhase.FAILED
+        if (phaseChanged) when (phase) {
+            BuildPhase.REVIEW -> renderReview(views, checkNotNull(session.preflight))
+            BuildPhase.SUCCEEDED -> {
+                val prepared = checkNotNull(session.preflight)
+                val apk = checkNotNull(session.exportedApk)
+                views.receipt.bindReceipt(apk.handoffTarget(prepared), apk.file, prepared.base.identity, prepared.options.signingSchemes)
+                views.receipt.shareApk.isVisible = true
+                views.receipt.openFolder.isVisible = true
+                views.receipt.openFolder.setOnClickListener { apk.file.parentFile?.let(::openOutputFolder) }
+            }
+            BuildPhase.FAILED -> {
+                val failure = checkNotNull(session.failure)
+                views.failureMessage.text = failure.message ?: getString(R.string.build_review_interrupted)
+            }
+            else -> Unit
+        }
+        renderActions(views, phase)
+        renderLog(views)
+        if (phase == BuildPhase.CLASS_SELECTION) showClassPickerIfNeeded(views)
     }
 
-    private fun ApkIdentity.displayString() = getString(
-        R.string.build_package_version, packageName,
-        versionName ?: getString(R.string.build_no_version_name), versionCode.toString()
-    )
+    private fun renderActions(views: FragmentBuildExecutingBinding, phase: BuildPhase) {
+        val (primary, secondary) = when (phase) {
+            BuildPhase.PREFLIGHT, BuildPhase.BUILDING -> null to BuildAction.CANCEL
+            BuildPhase.REVIEW -> BuildAction.CONFIRM to BuildAction.EDIT_REVIEW
+            BuildPhase.CLASS_SELECTION -> BuildAction.PICK_CLASSES to BuildAction.CANCEL
+            BuildPhase.CANCELLING, BuildPhase.CANCELLED -> null to null
+            BuildPhase.SUCCEEDED -> BuildAction.INSTALL to BuildAction.OPTIONS
+            BuildPhase.FAILED -> checkNotNull(session.failure).recovery.actions
+        }
+        views.bottomActions.isVisible = primary != null || secondary != null
+        views.primaryAction.bindAction(primary)
+        views.secondaryAction.bindAction(secondary)
+        views.primaryAction.isEnabled = primary != BuildAction.PICK_CLASSES || session.classRequest?.tree != null
+        updateHandoffActions()
+    }
 
-    private fun showClassPickerIfNeeded() {
-        val dir = session.pendingSmaliDir ?: return
-        if (!isResumed || session.cancelRequested || session.classSelection.isCompleted || classDialog != null) return
-        var selectedClasses = emptyList<File>()
-        classDialog = SelectDialog(requireContext(), dir, {
+    private fun MaterialButton.bindAction(action: BuildAction?) {
+        isVisible = action != null
+        if (action != null) {
+            if (text != context.getString(action.label)) setText(action.label)
+            setOnClickListener { performAction(action) }
+        } else {
+            setOnClickListener(null)
+        }
+    }
+
+    private fun performAction(action: BuildAction) {
+        if (leaving || !isResumed || parentFragmentManager.isStateSaved) return
+        when (action) {
+            BuildAction.CONFIRM -> session.confirm(requireContext())
+            BuildAction.PICK_CLASSES -> {
+                session.classRequest?.showPicker = true
+                render()
+            }
+            BuildAction.CANCEL, BuildAction.EDIT_REVIEW -> session.cancel(requireContext())
+            BuildAction.INSTALL -> handoffExport(install = true)
+            BuildAction.OPTIONS -> returnToOptions()
+            BuildAction.PROJECT -> returnToOptions(projectSettings = true)
+            BuildAction.BASE_SETTINGS -> activity<MainActivity> { openBaseSettings() }
+            BuildAction.SIGNING_SETTINGS -> activity<MainActivity> { openSigningManager() }
+            BuildAction.RECHECK_BASE -> startBuild(requireContext().selectedBasePackage())
+            BuildAction.RETRY, BuildAction.RECHECK -> startBuild(
+                session.basePackage ?: requireArguments().getString(ARG_BASE_PACKAGE) ?: requireContext().selectedBasePackage()
+            )
+        }
+    }
+
+    private fun renderReview(views: FragmentBuildExecutingBinding, prepared: BuildPreflight) {
+        val context = views.root.context
+        views.projectName.text = prepared.config.appName
+        views.reviewProject.text = getString(R.string.build_frozen_app, prepared.config.appName, context.displayIdentity(prepared.appIdentity))
+        val luaMode = if (prepared.options.compileLua) R.string.build_lua_bytecode else R.string.build_lua_as_is
+        views.reviewOutput.text = "LuaJ/Builds/${prepared.apkName}\n${getString(luaMode)}"
+        views.reviewBase.text = context.displayIdentity(prepared.base.identity)
+        val certificate = prepared.certificateSha256
+        views.reviewSigning.text = getString(
+            R.string.build_signing_summary, prepared.options.signingSchemes.joinToString(), certificate.take(8), certificate.takeLast(8)
+        )
+        views.reviewCertificate.text = getString(R.string.build_certificate_fingerprint, certificate.groupDigest())
+        val deviations = prepared.options.nonDefaultLabels().map { getString(it) }
+        views.reviewOptionsGroup.isVisible = deviations.isNotEmpty()
+        views.reviewOptions.text = deviations.joinToString("\n")
+        renderCertificate(views)
+    }
+
+    private fun renderCertificate(views: FragmentBuildExecutingBinding) {
+        views.reviewCertificate.isVisible = certificateExpanded
+        views.copyCertificate.isVisible = certificateExpanded
+        views.toggleCertificate.setText(if (certificateExpanded) R.string.build_hide_certificate else R.string.build_show_certificate)
+    }
+
+    private fun renderLog(views: FragmentBuildExecutingBinding) {
+        views.logGroup.isVisible = session.hasLog()
+        views.logContainer.isVisible = logExpanded
+        views.copyLog.isVisible = logExpanded || session.phase == BuildPhase.FAILED
+        views.toggleLog.setText(if (logExpanded) R.string.build_hide_log else R.string.build_show_log)
+        if (logExpanded) {
+            val log = session.logText()
+            if (views.logText.text != log) views.logText.text = log
+        }
+    }
+
+    private fun showClassPickerIfNeeded(views: FragmentBuildExecutingBinding) {
+        val request = session.classRequest ?: return
+        val tree = request.tree ?: return
+        if (!request.showPicker || !isResumed || parentFragmentManager.isStateSaved || classDialog != null) return
+        lateinit var picker: SelectDialog
+        picker = SelectDialog(requireContext(), tree) { decision ->
+            if (classDialog !== picker) return@SelectDialog
             classDialog = null
-            session.finishClassSelection(selectedClasses)
-        }) { node ->
-            selectedClasses = node.getAllCheckedItems().map { it.file }
+            if (_binding !== views || !isResumed || parentFragmentManager.isStateSaved) return@SelectDialog
+            session.decideClasses(requireContext(), request, decision)
+            render()
         }
+        classDialog = picker
+        picker.show()
     }
 
-    private fun appendLog(text: String) {
-        session.append(text)
-        session.requestRender(immediate = false)
-    }
-
-    private fun updateStep(context: Context, stage: BuildStage) {
-        val (index, title) = when (stage) {
-            BuildStage.DECODE -> 2 to R.string.build_step_decode
-            BuildStage.REBUILD -> 3 to R.string.build_step_compile
-            BuildStage.SIGN_AND_VERIFY -> 4 to R.string.build_sign_and_verify
-            BuildStage.EXPORT -> 5 to R.string.build_step_export
-        }
-        session.stepIndex = index
-        session.stepTitle = context.getString(title)
-        session.requestRender(immediate = true)
+    private fun closeClassPicker() {
+        val picker = classDialog
+        classDialog = null
+        picker?.dismiss()
     }
 
     private fun startBuild(basePackage: String) {
-        val appContext = requireContext().applicationContext
-        val sourceProject = project.file
-        val attemptOptions = options
-        val buildsDir = Environment.getExternalStorageDirectory().resolve("LuaJ").resolve("Builds")
-        session.resetAttempt(appContext.getString(R.string.build_check_inputs))
-        binding.buildScroll.scrollTo(0, 0)
+        logExpanded = false
+        certificateExpanded = false
+        session.start(requireContext().applicationContext, project.file, basePackage, options)
         render()
-
-        session.job = session.scope.launch {
-            var workspace: File? = null
-            var failure: Throwable? = null
-            var cancellation: CancellationException? = null
-            val committed = AtomicReference<ExportedApk>()
-            try {
-                val preflight = withContext(Dispatchers.IO) {
-                    val directory = BuildWorkspace.create(appContext)
-                    workspace = directory // Remember it even if cancellation discards the preflight result.
-                    val job = currentCoroutineContext()
-                    prepareBuild(appContext, directory, sourceProject, basePackage, attemptOptions,
-                        { job.ensureActive() }, ::appendLog)
-                }
-                val buildWorkspace = checkNotNull(workspace)
-                session.preflight = preflight
-                session.awaitingConfirmation = true
-                session.requestRender(immediate = true)
-                session.confirmation.await()
-                currentCoroutineContext().ensureActive()
-
-                buildConfirmedApk(
-                    appContext, buildWorkspace, buildsDir, preflight,
-                    log = { if (isSignificantLog(it)) appendLog(it) },
-                    onStage = { updateStep(appContext, it) },
-                    selectSmali = { smaliDir ->
-                        session.beginClassSelection(smaliDir)
-                        session.classSelection.await()
-                    },
-                    onExportCommitted = committed::set
-                )
-            } catch (error: CancellationException) {
-                cancellation = error
-                if (error.suppressed.isNotEmpty()) failure = error
-            } catch (error: Exception) {
-                failure = error
-            } finally {
-                session.finishClassSelection()
-                session.awaitingConfirmation = false
-                val cleanupError = withContext(NonCancellable) {
-                    withContext(Dispatchers.IO) {
-                        runCatching {
-                            workspace?.let {
-                                if (!BuildWorkspace.release(it)) {
-                                    throw IOException(appContext.getString(R.string.build_error_cleanup))
-                                }
-                            }
-                        }.exceptionOrNull()
-                    }
-                }
-                if (cleanupError != null) {
-                    appendLog("[WARN] ${cleanupError.message}")
-                    val previousFailure = failure
-                    if (previousFailure == null) failure = cleanupError else previousFailure.addSuppressed(cleanupError)
-                }
-
-                session.running = false
-                val result = committed.get()
-                val error = failure
-                when {
-                    result != null -> {
-                        session.exportedApk = result
-                        appendLog("Exported ${result.file.name}")
-                        if (isResumed) Toaster.instance.show(appContext.getString(R.string.build_success))
-                    }
-                    error != null -> {
-                        val message = when (error) {
-                            is PreparedBaseChangedException -> appContext.getString(R.string.build_error_snapshot_changed)
-                            is SigningIdentityChangedException -> appContext.getString(R.string.build_error_signer_changed)
-                            is CancellationException -> appContext.getString(R.string.build_error_cancel_cleanup)
-                            else -> error.message ?: error.toString()
-                        }
-                        onBuildFailure(session.stepTitle, error, message)
-                    }
-                    cancellation != null -> session.cancelled = true
-                }
-                session.cancelRequested = false
-                session.requestRender(immediate = true)
-            }
-            cancellation?.let { throw it }
-        }
-    }
-
-    private fun isSignificantLog(line: String): Boolean {
-        val trimmed = line.trim()
-        if (trimmed.isEmpty()) return false
-        if (trimmed.contains("error", ignoreCase = true) ||
-            trimmed.contains("exception", ignoreCase = true) ||
-            trimmed.contains("failed", ignoreCase = true) ||
-            trimmed.contains("warn", ignoreCase = true)
-        ) return true
-
-        // 只屏蔽具体文件路径（res/、smali/、package_1/）的细碎进度日志，保留阶段提示
-        val fileProgress = trimmed.startsWith("Encoding:") ||
-            trimmed.startsWith("Decoding:") ||
-            trimmed.startsWith("Adding:") ||
-            trimmed.startsWith("Writing:") ||
-            trimmed.startsWith("Reading:") ||
-            trimmed.startsWith("Baksmali:") ||
-            trimmed.startsWith("Inflating:") ||
-            trimmed.startsWith("Extracting:") ||
-            trimmed.startsWith("Scanning:") ||
-            trimmed.startsWith("Sanitizing:") ||
-            trimmed.startsWith("Compiling ")
-        // XmlCoder 会打出不带前缀的裸资源路径行，一并视为噪声
-        val barePath = trimmed.startsWith("res/") ||
-            trimmed.startsWith("smali") ||
-            trimmed.startsWith("assets/") ||
-            trimmed.startsWith("root/") ||
-            trimmed.startsWith("package_1/")
-        if (!fileProgress && !barePath) return true
-        return !(trimmed.contains("res/") ||
-            trimmed.contains("smali/") ||
-            trimmed.contains("package_1/"))
-    }
-
-    private fun onBuildFailure(step: String, error: Throwable, message: String) {
-        session.running = false
-        session.failureStep = step
-        session.failureMessage = message
-        session.failureDetail = "[$step] $message\n\n${error.stackTraceToString()}"
-        appendLog("[ERROR] ${session.failureDetail}")
-        session.requestRender(immediate = true)
-        if (isResumed) Toaster.instance.show(getString(R.string.build_failed))
     }
 
     private fun handoffExport(install: Boolean) {
-        val exported = session.exportedApk ?: return
-        val preflight = session.preflight ?: return
-        val target = ApkHandoffTarget(
-            exported.file.name, exported.bytes, preflight.appIdentity, preflight.certificateSha256, exported.sha256
-        )
-        apkHandoff.start(target, install)
+        if (leaving || !isResumed || parentFragmentManager.isStateSaved) return
+        val apk = session.exportedApk ?: return
+        val prepared = session.preflight ?: return
+        apkHandoff.start(apk.handoffTarget(prepared), install)
     }
 
-    private fun openFolder(folder: File) {
-        val relative = folder.absolutePath
-            .removePrefix(Environment.getExternalStorageDirectory().absolutePath)
-            .trimStart('/', '\\')
-            .replace('\\', '/')
-        val documentId = "primary:$relative"
-        val uri = DocumentsContract.buildDocumentUri(
-            "com.android.externalstorage.documents",
-            documentId
-        )
-        val intent = Intent(Intent.ACTION_VIEW).apply {
-            setDataAndType(uri, DocumentsContract.Document.MIME_TYPE_DIR)
-            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-        }
+    private fun openOutputFolder(folder: File) {
         runCatching {
-            startActivity(intent)
-        }.onFailure {
-            Toaster.instance.show(folder.absolutePath)
+            val relative = folder.relativeTo(Environment.getExternalStorageDirectory()).invariantSeparatorsPath
+            val uri = DocumentsContract.buildDocumentUri("com.android.externalstorage.documents", "primary:$relative")
+            startActivity(Intent(Intent.ACTION_VIEW).setDataAndType(uri, DocumentsContract.Document.MIME_TYPE_DIR))
+        }.onFailure { Toaster.instance.show(folder.absolutePath) }
+    }
+
+    private fun updateHandoffActions() {
+        val views = _binding ?: return
+        if (session.phase == BuildPhase.SUCCEEDED) {
+            views.primaryAction.isEnabled = !apkHandoff.busy
+            views.receipt.shareApk.isEnabled = !apkHandoff.busy
+            views.btnHistory.isEnabled = !apkHandoff.busy
+        }
+    }
+
+    private fun returnToOptions(projectSettings: Boolean = false) {
+        val manager = parentFragmentManager
+        if (leaving || manager.isStateSaved || manager.backStackEntryCount == 0) return
+        leaving = true
+        apkHandoff.cancelVerification()
+        if (projectSettings && manager.backStackEntryCount >= 2) {
+            // The build is reached from Project settings → Build options → this attempt.
+            val optionsEntry = manager.getBackStackEntryAt(manager.backStackEntryCount - 2)
+            manager.popBackStack(optionsEntry.id, FragmentManager.POP_BACK_STACK_INCLUSIVE)
+        } else {
+            manager.popBackStack()
         }
     }
 
     override fun onDestroyView() {
-        classDialog?.dismiss()
-        classDialog = null
-        displayedIcon = null
-        session.listener = null
-        super.onDestroyView()
         _binding = null
+        displayedPhase = null
+        session.listener = null
+        closeClassPicker()
+        super.onDestroyView()
     }
 }
 
+private fun ExportedApk.handoffTarget(prepared: BuildPreflight) = ApkHandoffTarget(
+    file.name, bytes, prepared.appIdentity, prepared.certificateSha256, sha256
+)
+
+// Defaults match the options shown by fragment_process.xml. Hidden DEX controls have no effect.
+private fun BuildOptions.nonDefaultLabels() = listOfNotNull(
+    R.string.build_select_classes_later.takeIf { deDex },
+    R.string.build_keep_smali_comments.takeIf { deDex && !skipSmaliComment },
+    R.string.build_keep_dex_debug.takeIf { deDex && !skipDexDebug },
+    R.string.build_omit_icon.takeUnless { keepIcon },
+    R.string.build_omit_dex_cache.takeUnless { keepOpt },
+    R.string.build_omit_lua_service.takeUnless { keepLuaService },
+    R.string.build_keep_accessibility.takeIf { keepAService },
+    R.string.build_keep_wallpaper.takeIf { keepWService },
+    R.string.build_keep_notifications.takeIf { keepNotificationService }
+)
+
+internal enum class BuildPhase(val title: Int, val hint: Int? = null, val canCancel: Boolean = false) {
+    PREFLIGHT(R.string.build_check_inputs, R.string.build_preflight_hint, true),
+    REVIEW(R.string.build_review_title, R.string.build_frozen_inputs_hint, true),
+    BUILDING(R.string.build_in_progress, canCancel = true),
+    CLASS_SELECTION(R.string.build_waiting_classes, canCancel = true),
+    CANCELLING(R.string.build_cancelling, R.string.build_cancel_cleanup_hint),
+    CANCELLED(R.string.build_cancelled),
+    SUCCEEDED(R.string.build_apk_exported, R.string.build_export_verified),
+    FAILED(R.string.build_failed)
+}
+
+internal enum class BuildAction(val label: Int) {
+    CONFIRM(R.string.build_confirm_action),
+    EDIT_REVIEW(R.string.build_edit_options),
+    PICK_CLASSES(R.string.build_open_class_picker),
+    CANCEL(R.string.build_cancel_attempt),
+    INSTALL(R.string.install),
+    OPTIONS(R.string.build_edit_options),
+    PROJECT(R.string.build_back_to_project),
+    BASE_SETTINGS(R.string.build_open_base_settings),
+    SIGNING_SETTINGS(R.string.build_open_signing_settings),
+    RECHECK_BASE(R.string.build_recheck_inputs),
+    RECHECK(R.string.build_recheck_inputs),
+    RETRY(R.string.build_retry_preflight)
+}
+
+internal enum class Recovery(primary: BuildAction, secondary: BuildAction? = null) {
+    BASE(BuildAction.BASE_SETTINGS, BuildAction.RECHECK_BASE),
+    SIGNING(BuildAction.SIGNING_SETTINGS, BuildAction.RECHECK),
+    OPTIONS(BuildAction.OPTIONS),
+    PROJECT(BuildAction.PROJECT, BuildAction.OPTIONS),
+    RETRY(BuildAction.RETRY, BuildAction.OPTIONS);
+
+    val actions = primary to secondary
+}
+
+internal data class BuildFailure(val message: String?, val recovery: Recovery)
+
+internal class ClassSelectionRequest {
+    val selection = CompletableDeferred<List<File>>()
+    var tree: TreeNode<FileNode>? = null
+    var showPicker = true
+}
+
 internal class BuildSession : ViewModel() {
-    private val log = StringBuilder()
+    private val log = ArrayDeque<String>()
     private val logLock = Any()
-    private var lineCount = 0
-    private val maxLines = 300
     private val scopeJob = SupervisorJob()
-    val scope = CoroutineScope(scopeJob + Dispatchers.Main.immediate)
-    var stepIndex = 1
-    var stepTitle = ""
-    var running = true
-    var cancelRequested = false
-    var cancelled = false
-    var preflight: BuildPreflight? = null
-    var awaitingConfirmation = false
-    var confirmation = CompletableDeferred<Unit>()
-    var exportedApk: ExportedApk? = null
-    var failureStep: String? = null
-    var failureMessage: String? = null
-    var failureDetail = ""
-    var job: Job? = null
-    var listener: (() -> Unit)? = null
-    var pendingSmaliDir: File? = null
-    var classSelection = CompletableDeferred<List<File>>()
+    private val scope = CoroutineScope(scopeJob + Dispatchers.Main.immediate)
+    private var job: Job? = null
+    private var confirmation = CompletableDeferred<Unit>()
     private val renderScheduled = AtomicBoolean()
     private val renderRunnable = Runnable {
         renderScheduled.set(false)
         listener?.invoke()
     }
 
-    fun resetAttempt(firstStep: String) {
-        synchronized(logLock) {
-            log.clear()
-            lineCount = 0
-        }
-        running = true
-        cancelled = false
-        cancelRequested = false
-        preflight = null
-        awaitingConfirmation = false
-        confirmation = CompletableDeferred()
-        stepIndex = 1
-        stepTitle = firstStep
-        exportedApk = null
-        failureStep = null
-        failureMessage = null
-        failureDetail = ""
+    val hasAttempt: Boolean get() = job != null || failure != null
+    val stageTitle: Int get() = when (stage) {
+        null -> R.string.build_check_inputs
+        BuildStage.DECODE -> R.string.build_step_decode
+        BuildStage.REBUILD -> R.string.build_step_compile
+        BuildStage.SIGN_AND_VERIFY -> R.string.build_sign_and_verify
+        BuildStage.EXPORT -> R.string.build_step_export
+    }
+    var phase = BuildPhase.PREFLIGHT
+        private set
+    private var stage: BuildStage? = null
+    var basePackage: String? = null
+        private set
+    var preflight: BuildPreflight? = null
+        private set
+    var exportedApk: ExportedApk? = null
+        private set
+    var failure: BuildFailure? = null
+        private set
+    var classRequest: ClassSelectionRequest? = null
+        private set
+    var listener: (() -> Unit)? = null
+
+    fun showInterrupted() {
+        failure = BuildFailure(null, Recovery.RETRY)
+        phase = BuildPhase.FAILED
     }
 
-    fun beginClassSelection(dir: File) {
-        pendingSmaliDir = dir
-        if (classSelection.isCompleted) classSelection = CompletableDeferred()
+    fun start(context: Context, sourceProject: File, basePackage: String, options: BuildOptions) {
+        if (job?.isActive == true) return
+        this.basePackage = basePackage
+        phase = BuildPhase.PREFLIGHT
+        stage = null
+        preflight = null
+        exportedApk = null
+        failure = null
+        confirmation = CompletableDeferred()
+        synchronized(logLock) { log.clear() }
+        appendLog(context.getString(R.string.build_check_inputs))
+
+        val buildsDir = Environment.getExternalStorageDirectory().resolve("LuaJ/Builds")
+        job = scope.launch {
+            var workspace: File? = null
+            var failureCause: Exception? = null
+            var cancellation: CancellationException? = null
+            val committed = AtomicReference<ExportedApk>()
+            try {
+                val prepared = withContext(Dispatchers.IO) {
+                    val directory = BuildWorkspace.create(context)
+                    workspace = directory // Retain it even if cancellation discards the preflight result.
+                    val worker = currentCoroutineContext()
+                    prepareBuild(context, directory, sourceProject, basePackage, options, worker::ensureActive, ::appendLog)
+                }
+                preflight = prepared
+                phase = BuildPhase.REVIEW
+                appendLog(context.getString(R.string.build_review_title))
+                requestRender(immediate = true)
+                confirmation.await()
+                currentCoroutineContext().ensureActive()
+
+                buildConfirmedApk(
+                    context, checkNotNull(workspace), buildsDir, prepared,
+                    log = { if (isSignificantLog(it)) appendLog(it) },
+                    onStage = {
+                        stage = it
+                        appendLog(context.getString(stageTitle))
+                        requestRender(immediate = true)
+                    },
+                    selectSmali = { selectClasses(context, it) },
+                    onExportCommitted = committed::set
+                )
+            } catch (error: CancellationException) {
+                cancellation = error
+                if (error.suppressed.isNotEmpty()) failureCause = error
+            } catch (error: Exception) {
+                failureCause = error
+            } finally {
+                classRequest = null
+                val cleanupError = withContext(NonCancellable) {
+                    withContext(Dispatchers.IO) {
+                        try {
+                            workspace?.let {
+                                if (!BuildWorkspace.release(it)) throw IOException(context.getString(R.string.build_error_cleanup))
+                            }
+                            null
+                        } catch (error: Exception) {
+                            error
+                        }
+                    }
+                }
+                if (cleanupError != null) {
+                    appendLog("[WARN] ${cleanupError.message}")
+                    val original = failureCause ?: cancellation
+                    if (original == null) failureCause = cleanupError
+                    else {
+                        original.addSuppressed(cleanupError)
+                        failureCause = original
+                    }
+                }
+
+                val result = committed.get()
+                val error = failureCause
+                phase = when {
+                    result != null -> {
+                        exportedApk = result
+                        appendLog(context.getString(R.string.build_export_event, result.file.name))
+                        BuildPhase.SUCCEEDED
+                    }
+                    error != null -> {
+                        val message = error.friendlyMessage(context)
+                        appendLog("[ERROR] [${context.getString(stageTitle)}] $message\n\n${error.stackTraceToString()}")
+                        failure = BuildFailure(message, error.recovery(context, basePackage))
+                        BuildPhase.FAILED
+                    }
+                    else -> BuildPhase.CANCELLED
+                }
+                requestRender(immediate = true)
+            }
+            cancellation?.let { throw it }
+        }
+    }
+
+    fun confirm(context: Context) {
+        if (phase != BuildPhase.REVIEW) return
+        phase = BuildPhase.BUILDING
+        appendLog(context.getString(R.string.build_confirmed_event))
+        confirmation.complete(Unit)
         requestRender(immediate = true)
     }
 
-    fun finishClassSelection(selectedClasses: List<File> = emptyList()) {
-        pendingSmaliDir = null
-        if (!classSelection.isCompleted) classSelection.complete(selectedClasses)
+    fun cancel(context: Context) {
+        if (!phase.canCancel) return
+        phase = BuildPhase.CANCELLING
+        classRequest = null
+        appendLog(context.getString(R.string.build_cancelling))
+        job?.cancel()
+        requestRender(immediate = true)
     }
 
-    fun requestRender(immediate: Boolean) {
+    private suspend fun selectClasses(context: Context, dir: File): List<File> {
+        val request = ClassSelectionRequest()
+        classRequest = request
+        phase = BuildPhase.CLASS_SELECTION
+        appendLog(context.getString(R.string.build_waiting_classes))
+        requestRender(immediate = true)
+        request.tree = withContext(Dispatchers.IO) { TreeNodeFactory.buildFileTree(dir).apply { isExpanded = true } }
+        requestRender(immediate = true)
+        return request.selection.await()
+    }
+
+    fun decideClasses(context: Context, request: ClassSelectionRequest, decision: SelectDialog.Decision) {
+        if (phase != BuildPhase.CLASS_SELECTION || classRequest !== request || request.tree == null) return
+        when (decision) {
+            SelectDialog.Decision.Back -> request.showPicker = false
+            SelectDialog.Decision.CancelBuild -> cancel(context)
+            SelectDialog.Decision.Keep -> continueBuild(context, request, emptyList())
+            is SelectDialog.Decision.Remove -> continueBuild(context, request, decision.files)
+        }
+    }
+
+    private fun continueBuild(context: Context, request: ClassSelectionRequest, selected: List<File>) {
+        classRequest = null
+        phase = BuildPhase.BUILDING
+        appendLog(if (selected.isEmpty()) context.getString(R.string.build_keep_classes_continue) else {
+            context.resources.getQuantityString(R.plurals.build_class_removal_event, selected.size, selected.size)
+        })
+        request.selection.complete(selected)
+        requestRender(immediate = true)
+    }
+
+    private fun requestRender(immediate: Boolean) {
         if (immediate) {
             mainHandler.removeCallbacks(renderRunnable)
             renderScheduled.set(true)
             mainHandler.post(renderRunnable)
-            return
+        } else if (renderScheduled.compareAndSet(false, true)) {
+            mainHandler.postDelayed(renderRunnable, 200)
         }
-        if (renderScheduled.compareAndSet(false, true)) mainHandler.postDelayed(renderRunnable, 200)
     }
 
-    fun append(text: String) {
+    private fun appendLog(text: String) {
         synchronized(logLock) {
-            if (lineCount >= maxLines) {
-                // 滑动窗口清理旧日志，保留前 100 行空间
-                val firstBreak = log.indexOf('\n', log.length / 3)
-                if (firstBreak != -1) {
-                    log.delete(0, firstBreak + 1)
-                    lineCount = log.count { it == '\n' }
-                }
-            }
-            if (log.isNotEmpty()) log.append('\n')
-            log.append(text)
-            lineCount++
+            if (log.size == 300) log.removeFirst()
+            log.addLast(text)
         }
+        requestRender(immediate = false)
     }
 
-    fun logText(): String = synchronized(logLock) { log.toString() }
+    fun hasLog(): Boolean = synchronized(logLock) { log.isNotEmpty() }
+
+    fun logText(): String = synchronized(logLock) { log.joinToString("\n") }
 
     override fun onCleared() {
         listener = null
         mainHandler.removeCallbacks(renderRunnable)
         scopeJob.cancel()
     }
+}
+
+private fun Exception.friendlyMessage(context: Context): String = when (this) {
+    is PreparedBaseChangedException -> context.getString(R.string.build_error_snapshot_changed)
+    is SigningIdentityChangedException -> context.getString(R.string.build_error_signer_changed)
+    is InvalidSigningKeyException -> context.getString(R.string.sign_key_invalid)
+    is CancellationException -> context.getString(R.string.build_error_cancel_cleanup)
+    else -> message ?: toString()
+}
+
+private fun Exception.recovery(context: Context, basePackage: String): Recovery {
+    val causes = generateSequence<Throwable>(this) { it.cause }.take(12).toList()
+    val detail = message.orEmpty()
+    // Older engine diagnostics are IOExceptions. Recognize their existing messages for UI routing only.
+    return when {
+        causes.any { it is PreparedBaseChangedException || it is PackageManager.NameNotFoundException } -> Recovery.BASE
+        causes.any { it is SigningIdentityChangedException || it is MissingSigningKeyException || it is InvalidSigningKeyException } -> Recovery.SIGNING
+        detail == "The current signing key is missing; import a backup or confirm a new key" ||
+            detail.endsWith("signing certificate differs from the confirmed certificate") -> Recovery.SIGNING
+        detail.startsWith(context.getString(R.string.build_error_init_return_table)) ||
+            detail.contains("with try-loop transfer ABI") ||
+            detail.startsWith("The base APK ", ignoreCase = true) ||
+            listOf(R.string.build_error_base_split, R.string.build_error_base_source, R.string.build_error_base_changed)
+                .any { detail == context.getString(it, basePackage) } -> Recovery.BASE
+        detail.startsWith(context.getString(R.string.build_error_init_bom)) ||
+            listOf(R.string.build_error_no_signature, R.string.build_error_v4_needs_apk_signature)
+                .any { detail == context.getString(it) } ||
+            listOf(R.string.build_error_signature_min_sdk, R.string.build_error_signature_target_sdk)
+                .any { detail.startsWith(context.getString(it).substringBefore("%1\$d")) } -> Recovery.OPTIONS
+        causes.any { it is LuaConfigParseException || it is InitConfigException || it is LuaError } ||
+            detail == context.getString(R.string.build_error_main_lua_missing) ||
+            detail.contains(context.getString(R.string.config_open_in_ide).substringBefore("%1\$s")) ||
+            detail.startsWith("welcome.lua") || detail.startsWith("Project is outside LuaJ/Projects:") ||
+            detail.startsWith("Project directory changed or is outside LuaJ/Projects:") -> Recovery.PROJECT
+        else -> Recovery.RETRY
+    }
+}
+
+private fun isSignificantLog(line: String): Boolean {
+    val trimmed = line.trim()
+    if (trimmed.isEmpty()) return false
+    if (trimmed.contains("error", ignoreCase = true) || trimmed.contains("exception", ignoreCase = true) ||
+        trimmed.contains("failed", ignoreCase = true) || trimmed.contains("warn", ignoreCase = true)
+    ) return true
+
+    // Keep stage messages and summaries, omitting noisy per-file progress under decoded resources.
+    val fileProgress = trimmed.startsWith("Encoding:") || trimmed.startsWith("Decoding:") ||
+        trimmed.startsWith("Adding:") || trimmed.startsWith("Writing:") || trimmed.startsWith("Reading:") ||
+        trimmed.startsWith("Baksmali:") || trimmed.startsWith("Inflating:") || trimmed.startsWith("Extracting:") ||
+        trimmed.startsWith("Scanning:") || trimmed.startsWith("Sanitizing:") || trimmed.startsWith("Compiling ")
+    val barePath = trimmed.startsWith("res/") || trimmed.startsWith("smali") || trimmed.startsWith("assets/") ||
+        trimmed.startsWith("root/") || trimmed.startsWith("package_1/")
+    return (!fileProgress && !barePath) ||
+        !(trimmed.contains("res/") || trimmed.contains("smali/") || trimmed.contains("package_1/"))
 }
 
 private val mainHandler = Handler(Looper.getMainLooper())

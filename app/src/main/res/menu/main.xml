@@ -2,30 +2,18 @@
 <menu xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto">
     <item
-        android:id="@+id/action_clear"
-        android:icon="@drawable/mop"
-        android:orderInCategory="1"
-        android:title="@string/clear_cache"
-        app:showAsAction="ifRoom" />
-    <item
         android:id="@+id/action_set_base"
-        android:icon="@drawable/box_edit"
-        android:orderInCategory="2"
+        android:orderInCategory="1"
         android:title="@string/modify_base"
-        app:showAsAction="ifRoom" />
+        app:showAsAction="never" />
     <item
         android:id="@+id/action_sign_config"
+        android:orderInCategory="2"
+        android:title="@string/sign_manager_title"
+        app:showAsAction="never" />
+    <item
+        android:id="@+id/action_clear"
         android:orderInCategory="3"
-        android:title="@string/sign_config"
-        app:showAsAction="never" />
-    <item
-        android:id="@+id/action_export_signing_key"
-        android:orderInCategory="4"
-        android:title="@string/sign_export_key"
-        app:showAsAction="never" />
-    <item
-        android:id="@+id/action_import_signing_key"
-        android:orderInCategory="5"
-        android:title="@string/sign_import_key"
+        android:title="@string/clear_cache"
         app:showAsAction="never" />
 </menu>

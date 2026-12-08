@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="history_loading">正在讀取打包記錄</string>
+    <string name="history_empty">找不到 APK 仍在輸出資料夾中的打包記錄。此專案新匯出的 APK 會顯示在這裡。</string>
+    <string name="history_limit">顯示最近的 %1$d 筆記錄。</string>
+    <string name="history_load_failed">無法讀取打包記錄。請確認有權存取檔案後再試一次。</string>
+    <string name="history_retry">重試</string>
+    <string name="history_version">%1$s（%2$d）</string>
+    <string name="history_record_title">已儲存的 APK 匯出明細</string>
+    <string name="history_close_record">關閉</string>
+    <string name="history_handoff_check_hint">安裝或分享前，打包工具會依照打包記錄核對 APK 的雜湊值、簽章、套件名稱和版本。</string>
+    <string name="history_apk_size">%1$,d 位元組</string>
+    <string name="history_row_meta">%1$s · %2$,d 位元組</string>
+    <string name="history_file_time">檔案修改時間：%1$s</string>
+    <string name="history_signing_schemes">記錄的簽章方式：%1$s</string>
+    <string name="history_v4_sidecar_note">V4 使用獨立的 .idsig 檔案。安裝或分享時只會傳遞 APK。</string>
+    <string name="history_show_verification">顯示驗證資訊</string>
+    <string name="history_hide_verification">隱藏驗證資訊</string>
+    <string name="history_apk_digest">APK SHA-256：\n%1$s</string>
+    <string name="history_copy_apk_digest">複製 APK 雜湊值</string>
+    <string name="history_digest_copied">已複製 APK 雜湊值</string>
+    <string name="history_copy_path">複製輸出路徑</string>
+    <string name="history_path_copied">已複製輸出路徑</string>
+    <string name="history_verifying">正在依打包記錄核對 APK…</string>
+    <string name="history_verify_failed">無法驗證此 APK。檔案可能已被修改，或已從輸出資料夾移除。</string>
+    <string name="history_verify_interrupted">APK 驗證已中斷。請再次選擇「安裝」或「分享 APK」。</string>
+    <string name="history_cache_full">已驗證 APK 的快取空間不足。快取副本一天後到期，原始 APK 仍在輸出資料夾。</string>
+    <string name="history_share_failed">無法分享 APK</string>
+
+    <string name="build_artifact_path">輸出路徑：%1$s</string>
+    <string name="build_share">分享 APK</string>
+    <string name="build_view_folder">開啟輸出資料夾</string>
+    <string name="install">安裝</string>
+    <string name="install_failed">無法開啟 APK 安裝程式</string>
+    <string name="install_permission_required">請允許此應用程式安裝未知應用程式，再試一次。</string>
+</resources>

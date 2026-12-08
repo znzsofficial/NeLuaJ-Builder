@@ -339,9 +339,14 @@ class MySignerTest {
         val directory = folder.newFolder()
         val key = directory.resolve("neluaj.jks")
         val signer = MySigner(directory, MemoryPreferences().prefs)
+        val unprovisioned = signer.settings()
+        assertEquals(null, signer.currentCertificateSha256(unprovisioned))
+        assertFalse(key.exists())
         assertThrows(MissingSigningKeyException::class.java) { signer.prepareExport() }
         assertFalse(key.exists())
-        signer.certificateSha256()
+        val fingerprint = signer.certificateSha256()
+        assertThrows(SigningIdentityChangedException::class.java) { signer.currentCertificateSha256(unprovisioned) }
+        assertEquals(fingerprint, signer.currentCertificateSha256(signer.settings()))
         val corrupt = byteArrayOf(1, 2, 3)
         key.writeBytes(corrupt)
         assertThrows(InvalidSigningKeyException::class.java) { signer.certificateSha256() }

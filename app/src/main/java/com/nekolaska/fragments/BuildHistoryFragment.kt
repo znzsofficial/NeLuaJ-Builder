@@ -7,19 +7,20 @@ import android.text.format.DateFormat
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
+import android.widget.ScrollView
 import androidx.appcompat.app.AlertDialog
-import androidx.core.view.ViewCompat
-import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.isVisible
-import androidx.core.view.updatePadding
 import androidx.lifecycle.lifecycleScope
 import androidx.recyclerview.widget.DiffUtil
 import androidx.recyclerview.widget.ListAdapter
 import androidx.recyclerview.widget.RecyclerView
+import coil3.load
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.nekolaska.Builder.R
 import com.nekolaska.Builder.databinding.FragmentBuildHistoryBinding
 import com.nekolaska.Builder.databinding.ItemBuildHistoryBinding
+import com.nekolaska.Builder.databinding.ItemBuildHistoryReceiptBinding
+import com.nekolaska.apk.ApkHandoffTarget
 import com.nekolaska.apk.ApkIdentity
 import com.nekolaska.apk.BuildHistoryEntry
 import com.nekolaska.apk.HISTORY_LIMIT
@@ -29,8 +30,12 @@ import com.nekolaska.apk.resolveSelectedProject
 import com.nekolaska.base.ProviderFragment
 import com.nekolaska.data.InitConfigContract
 import com.nekolaska.data.ProjectItem
+import com.nekolaska.ktx.view.applyNavigationBarPadding
 import com.nekolaska.ktx.view.linearLayoutManager
 import com.nekolaska.utils.ApkHandoff
+import com.nekolaska.utils.copyBuildValue
+import com.nekolaska.utils.displayIdentity
+import com.nekolaska.utils.groupDigest
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -38,6 +43,7 @@ import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import java.io.File
 import java.util.Date
 
 class BuildHistoryFragment : ProviderFragment() {
@@ -76,18 +82,13 @@ class BuildHistoryFragment : ProviderFragment() {
         super.onViewCreated(view, savedInstanceState)
         val views = checkNotNull(binding)
         views.projectName.text = project.file.name
+        project.iconPath?.let { views.projectIcon.load(it) }
         val adapter = HistoryAdapter(::showEntry)
         views.historyList.linearLayoutManager()
         views.historyList.adapter = adapter
         views.historyRetry.setOnClickListener { loadHistory(views, adapter) }
 
-        val bottomPadding = views.historyList.paddingBottom
-        ViewCompat.setOnApplyWindowInsetsListener(views.historyList) { list, insets ->
-            val bars = insets.getInsets(WindowInsetsCompat.Type.systemBars())
-            list.updatePadding(bottom = bottomPadding + bars.bottom)
-            insets
-        }
-        ViewCompat.requestApplyInsets(views.historyList)
+        view.applyNavigationBarPadding(view)
     }
 
     override fun onResume() {
@@ -101,6 +102,7 @@ class BuildHistoryFragment : ProviderFragment() {
     private fun loadHistory(views: FragmentBuildHistoryBinding, adapter: HistoryAdapter) {
         loadJob?.cancel()
         views.historyProgress.isVisible = true
+        views.historyHint.isVisible = false
         views.historyStatus.isVisible = false
         views.historyRetry.isVisible = false
         loadJob = viewLifecycleOwner.lifecycleScope.launch {
@@ -116,6 +118,7 @@ class BuildHistoryFragment : ProviderFragment() {
                     readBuildHistory(storage, historyProjectPath(folder, storage), savedPackage) { job.ensureActive() }
                 }
                 adapter.submitList(entries)
+                views.historyHint.isVisible = entries.isNotEmpty()
                 if (entries.isEmpty()) {
                     views.historyStatus.setText(R.string.history_empty)
                     views.historyStatus.isVisible = true
@@ -136,31 +139,73 @@ class BuildHistoryFragment : ProviderFragment() {
     }
 
     private fun showEntry(entry: BuildHistoryEntry) {
+        val owner = binding ?: return
         if (apkHandoff.busy || details?.isShowing == true) return
         val context = requireContext()
         val target = entry.target
+        val receipt = ItemBuildHistoryReceiptBinding.inflate(layoutInflater)
+        val file = Environment.getExternalStorageDirectory().resolve("LuaJ/Builds").resolve(target.apkName)
+        receipt.bindReceipt(target, file, entry.base, entry.schemes, entry.modifiedAt)
+        val content = ScrollView(context).apply {
+            val inset = 24f.dp.toInt()
+            setPadding(inset, 8f.dp.toInt(), inset, 0)
+            addView(receipt.root)
+        }
         details = MaterialAlertDialogBuilder(context)
-            .setTitle(context.historyVersion(target.app))
-            .setMessage(getString(
-                R.string.history_record_details,
-                target.apkName,
-                context.historyTime(entry.modifiedAt),
-                target.app.packageName.preview(),
-                "${entry.base.packageName.preview()} · ${context.historyVersion(entry.base)}",
-                entry.schemes.joinToString(),
-                target.certificateSha256.uppercase()
-            ))
-            .setNegativeButton(android.R.string.cancel, null)
-            .setNeutralButton(R.string.build_share) { _, _ -> apkHandoff.start(target, install = false) }
-            .setPositiveButton(R.string.install) { _, _ -> apkHandoff.start(target, install = true) }
+            .setTitle(R.string.history_record_title)
+            .setView(content)
+            .setNegativeButton(R.string.history_close_record, null)
+            .setNeutralButton(R.string.build_share) { _, _ ->
+                if (owner === binding && isResumed) apkHandoff.start(target, install = false)
+            }
+            .setPositiveButton(R.string.install) { _, _ ->
+                if (owner === binding && isResumed) apkHandoff.start(target, install = true)
+            }
             .show()
     }
 
     override fun onDestroyView() {
         details?.dismiss()
         details = null
+        binding?.historyList?.adapter = null
         binding = null
         super.onDestroyView()
+    }
+}
+
+internal fun ItemBuildHistoryReceiptBinding.bindReceipt(
+    target: ApkHandoffTarget,
+    file: File,
+    base: ApkIdentity,
+    schemes: List<String>,
+    modifiedAt: Long? = null
+) {
+    val context = root.context
+    apkName.text = target.apkName
+    apkIdentity.text = context.displayIdentity(target.app)
+    apkSize.text = context.getString(R.string.history_apk_size, target.apkSize)
+    apkTime.isVisible = modifiedAt != null
+    apkTime.text = modifiedAt?.let { context.getString(R.string.history_file_time, context.historyTime(it)) }
+    apkPath.text = context.getString(R.string.build_artifact_path, file.absolutePath)
+    baseIdentity.text = context.displayIdentity(base)
+    signingSchemes.text = context.getString(R.string.history_signing_schemes, schemes.joinToString())
+    v4Note.isVisible = "V4" in schemes
+    signerFingerprint.text = context.getString(R.string.build_certificate_fingerprint, target.certificateSha256.groupDigest())
+    apkDigest.text = context.getString(R.string.history_apk_digest, target.apkSha256.groupDigest())
+    toggleVerification.setOnClickListener {
+        verificationDetails.isVisible = !verificationDetails.isVisible
+        toggleVerification.setText(
+            if (verificationDetails.isVisible) R.string.history_hide_verification else R.string.history_show_verification
+        )
+    }
+    copyPath.setOnClickListener {
+        root.copyBuildValue(R.string.history_copy_path, file.absolutePath, R.string.history_path_copied)
+    }
+    copySignerFingerprint.setOnClickListener {
+        root.copyBuildValue(R.string.build_copy_certificate, target.certificateSha256, R.string.build_certificate_copied)
+    }
+    copyApkDigest.setOnClickListener {
+        root.copyBuildValue(R.string.history_copy_apk_digest, target.apkSha256, R.string.history_digest_copied)
     }
 }
 
@@ -194,7 +239,9 @@ private class HistoryAdapter(private val open: (BuildHistoryEntry) -> Unit) :
         val context = holder.itemView.context
         holder.binding.buildVersion.text = context.historyVersion(entry.target.app)
         holder.binding.buildFilename.text = entry.target.apkName
-        holder.binding.buildTime.text = context.historyTime(entry.modifiedAt)
+        holder.binding.buildTime.text = context.getString(
+            R.string.history_row_meta, context.historyTime(entry.modifiedAt), entry.target.apkSize
+        )
         holder.itemView.setOnClickListener { open(entry) }
     }
 }

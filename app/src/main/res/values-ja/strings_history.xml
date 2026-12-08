@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="history_loading">ビルド記録を読み込み中</string>
+    <string name="history_empty">出力フォルダに APK が残っているビルド記録はありません。このプロジェクトで新たにエクスポートした APK はここに表示されます。</string>
+    <string name="history_limit">最新の %1$d 件を表示しています。</string>
+    <string name="history_load_failed">ビルド記録を読み込めませんでした。ファイルへのアクセス権を確認してから、もう一度お試しください。</string>
+    <string name="history_retry">再試行</string>
+    <string name="history_version">%1$s（%2$d）</string>
+    <string name="history_record_title">保存済み APK の詳細</string>
+    <string name="history_close_record">閉じる</string>
+    <string name="history_handoff_check_hint">Builder は、インストールまたは共有の前に、APK のハッシュ、署名、パッケージ名、バージョンをビルド記録と照合します。</string>
+    <string name="history_apk_size">%1$,d バイト</string>
+    <string name="history_row_meta">%1$s · %2$,d バイト</string>
+    <string name="history_file_time">ファイルの更新日時：%1$s</string>
+    <string name="history_signing_schemes">記録された署名方式：%1$s</string>
+    <string name="history_v4_sidecar_note">V4 は別ファイルの .idsig を使用します。インストールや共有に渡されるのは APK のみです。</string>
+    <string name="history_show_verification">検証の詳細を表示</string>
+    <string name="history_hide_verification">検証の詳細を非表示</string>
+    <string name="history_apk_digest">APK の SHA-256：\n%1$s</string>
+    <string name="history_copy_apk_digest">APK のハッシュをコピー</string>
+    <string name="history_digest_copied">APK のハッシュをコピーしました</string>
+    <string name="history_copy_path">出力パスをコピー</string>
+    <string name="history_path_copied">出力パスをコピーしました</string>
+    <string name="history_verifying">APK をビルド記録と照合中…</string>
+    <string name="history_verify_failed">APK を検証できませんでした。ファイルが変更されたか、出力フォルダから移動または削除された可能性があります。</string>
+    <string name="history_verify_interrupted">APK の検証が中断されました。「インストール」または「APK を共有」をもう一度選択してください。</string>
+    <string name="history_cache_full">検証済み APK のキャッシュに空き容量がありません。キャッシュ内のコピーは 1 日で期限切れになります。元の APK は出力フォルダにあります。</string>
+    <string name="history_share_failed">APK を共有できませんでした</string>
+
+    <string name="build_artifact_path">出力パス：%1$s</string>
+    <string name="build_share">APK を共有</string>
+    <string name="build_view_folder">出力フォルダを開く</string>
+    <string name="install">インストール</string>
+    <string name="install_failed">APK インストーラを開けませんでした</string>
+    <string name="install_permission_required">このアプリの「不明なアプリのインストール」を許可してから、もう一度お試しください。</string>
+</resources>

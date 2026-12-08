@@ -1,0 +1,59 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="workflow_storage_heading">访问 Lua 项目</string>
+    <string name="workflow_storage_projects">授权后，打包器会打开项目列表。</string>
+    <string name="workflow_storage_handoff">授权后，打包器会打开从 NeLuaJ+ 传来的项目「%1$s」。</string>
+    <string name="workflow_storage_open_files_settings">打开所有文件访问设置</string>
+    <string name="workflow_storage_open_app_settings">打开应用权限设置</string>
+    <string name="workflow_storage_allow">授予存储权限</string>
+    <string name="workflow_storage_not_granted">尚未授予存储权限。可以重试，也可以返回。</string>
+    <string name="workflow_storage_launch_failed">无法打开存储授权界面。请重试或返回。</string>
+    <string name="workflow_back">返回</string>
+    <string name="workflow_back_to_ide">返回 NeLuaJ+</string>
+
+    <string name="workflow_projects_loading">正在读取项目…</string>
+    <string name="workflow_projects_empty">没有项目文件夹</string>
+    <string name="workflow_projects_empty_hint">在 NeLuaJ+ 中创建项目，或将项目文件夹放到此处，然后刷新。</string>
+    <string name="workflow_projects_read_failed">无法读取项目目录</string>
+    <string name="workflow_projects_read_failed_hint">确认存储可用、打包器有权访问此目录，然后刷新。</string>
+    <string name="workflow_refresh_projects">刷新项目</string>
+    <string name="workflow_project_missing_config">缺少 init.lua</string>
+    <string name="workflow_project_invalid_config_file">init.lua 不是普通文件</string>
+    <string name="workflow_project_invalid_config">init.lua 配置无效</string>
+    <string name="workflow_project_missing_package">未填写包名</string>
+    <string name="workflow_project_config_read_failed">无法读取 init.lua</string>
+
+    <string name="workflow_project_identity">%1$s · %2$s（%3$d）</string>
+    <string name="workflow_config_draft">草稿 · 尚未保存</string>
+    <string name="workflow_config_saved">已保存到 init.lua</string>
+    <string name="workflow_save_continue">保存并继续</string>
+    <string name="workflow_save_only">仅保存</string>
+    <string name="workflow_config_check_source">在 IDE 中检查该文件，然后回来重新读取。</string>
+    <string name="workflow_config_reload">重新读取 init.lua</string>
+    <string name="workflow_discard_changes">放弃修改</string>
+    <string name="workflow_discard_leave">离开项目配置并放弃未保存的草稿？</string>
+    <string name="workflow_discard_reload">重新读取 init.lua 并放弃未保存的草稿？</string>
+    <string name="workflow_config_sdk">最低 SDK %1$d · 目标 SDK %2$d</string>
+    <string name="workflow_debug_on">调试模式已开启</string>
+    <string name="workflow_debug_off">调试模式已关闭</string>
+    <string name="workflow_edit_config">编辑应用配置</string>
+    <string name="workflow_edit_permissions">编辑权限</string>
+    <string name="workflow_apply">应用</string>
+    <string name="workflow_config_apply_hint">应用后仅更新草稿。保存项目配置才会写入 init.lua。</string>
+    <string name="workflow_config_target_hint">不能低于最低 SDK</string>
+    <string name="workflow_permissions_apply_hint">应用后仅更新草稿，列表之外的已有权限会保留。</string>
+    <string name="workflow_permissions_loading">正在读取应用权限…</string>
+    <string name="workflow_permissions_read_failed">无法读取权限列表。请关闭面板后重试。</string>
+
+    <string name="workflow_signing_identity">签名身份</string>
+    <string name="workflow_signing_reading">正在读取当前密钥…</string>
+    <string name="workflow_signing_no_key">未找到签名密钥</string>
+    <string name="workflow_signing_unavailable">无法读取当前密钥</string>
+    <string name="workflow_signing_identity_summary">%1$s · SHA-256 %2$s…</string>
+    <string name="workflow_signing_schemes">APK 签名方案</string>
+    <string name="workflow_no_schemes">未选择签名方案</string>
+    <string name="workflow_expanded">已展开</string>
+    <string name="workflow_collapsed">已折叠</string>
+    <string name="workflow_review_hint">先固定并核对项目文件、底包和签名证书，确认后才开始打包。</string>
+    <string name="workflow_expected_output">预计输出 · 重名时自动添加后缀</string>
+</resources>

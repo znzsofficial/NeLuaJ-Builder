@@ -5,10 +5,12 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
+import android.os.Bundle
 import android.os.Environment
 import android.provider.Settings
 import android.view.Menu
 import android.view.MenuItem
+import androidx.activity.OnBackPressedCallback
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
@@ -52,21 +54,32 @@ class MainActivity : AppCompatActivity() {
         const val EXTRA_PROJECT_PATH = "com.nekolaska.Builder.extra.PROJECT_PATH"
         private const val STATE_PENDING_PROJECT = "pending_project_path"
         private const val STATE_PENDING_SIGNING_EXPORT = "pending_signing_export"
+        private const val STATE_STORAGE_FEEDBACK = "storage_feedback"
+        private const val STATE_STORAGE_REQUESTING = "storage_requesting"
+        private const val STATE_STORAGE_APP_SETTINGS = "storage_app_settings"
     }
 
     private lateinit var binding: ActivityMainBinding
     private var pendingProjectPath: String? = null
     private var projectOpenInProgress = false
     private var pendingSigningExportHash: String? = null
-    val storageActivityResultLauncher =
-        registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
-            // Android 11 (R) 或更高版本
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R && Environment.isExternalStorageManager()) {
-                if (!isFinishing && !supportFragmentManager.isStateSaved) {
-                    initFragment(ProjectListFragment())
-                }
-                openPendingProject()
-            }
+    internal val storageHandoffName: String? get() = pendingProjectPath?.let { File(it).name }
+    internal var storageFeedback: Int = 0
+        private set
+    internal var requestingStorage = false
+        private set
+    private var storageNeedsAppSettings = false
+    internal val storageAction: Int
+        get() = when {
+            Build.VERSION.SDK_INT >= Build.VERSION_CODES.R -> R.string.workflow_storage_open_files_settings
+            storageNeedsAppSettings -> R.string.workflow_storage_open_app_settings
+            else -> R.string.workflow_storage_allow
+        }
+
+    private val currentFragment get() = supportFragmentManager.findFragmentById(R.id.fragment_container)
+    private val storageActivityResultLauncher =
+        registerForActivityResult(ActivityResultContracts.StartActivityForResult()) {
+            completeStorageRequest()
         }
     private val exportSigningKeyLauncher = registerForActivityResult(
         ActivityResultContracts.CreateDocument("application/octet-stream")
@@ -107,18 +120,16 @@ class MainActivity : AppCompatActivity() {
         grantResults: IntArray
     ) {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults)
-        if (requestCode == STORAGE_PERMISSION_CODE &&
-            grantResults.isNotEmpty() &&
-            grantResults.all { it == PackageManager.PERMISSION_GRANTED }
-        ) {
-            if (!isFinishing && !supportFragmentManager.isStateSaved) {
-                initFragment(ProjectListFragment())
+        if (requestCode == STORAGE_PERMISSION_CODE) {
+            storageNeedsAppSettings = permissions.indices.any { index ->
+                grantResults.getOrNull(index) == PackageManager.PERMISSION_DENIED &&
+                    !shouldShowRequestPermissionRationale(permissions[index])
             }
-            openPendingProject()
+            completeStorageRequest()
         }
     }
 
-    override fun onCreate(savedInstanceState: android.os.Bundle?) {
+    override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
         binding = ActivityMainBinding.inflate(layoutInflater).apply {
@@ -128,27 +139,31 @@ class MainActivity : AppCompatActivity() {
         PermissionHelper.init(this)
         pendingProjectPath = savedInstanceState?.getString(STATE_PENDING_PROJECT)
         pendingSigningExportHash = savedInstanceState?.getString(STATE_PENDING_SIGNING_EXPORT)
-        if (savedInstanceState == null) {
-            initFragment(if (havePermission()) ProjectListFragment() else NeedPermissionFragment())
-            handleProjectIntent(intent)
-        }
-        onBackPressedDispatcher.addCallback(object : androidx.activity.OnBackPressedCallback(true) {
+        storageFeedback = savedInstanceState?.getInt(STATE_STORAGE_FEEDBACK) ?: 0
+        requestingStorage = savedInstanceState?.getBoolean(STATE_STORAGE_REQUESTING) ?: false
+        storageNeedsAppSettings = savedInstanceState?.getBoolean(STATE_STORAGE_APP_SETTINGS) ?: false
+        onBackPressedDispatcher.addCallback(object : OnBackPressedCallback(true) {
             override fun handleOnBackPressed() {
                 if (supportFragmentManager.backStackEntryCount > 0) {
                     supportFragmentManager.popBackStack()
                 } else {
-                    // 如果没有 fragment 在堆栈中
                     finish()
                 }
             }
         })
+        if (savedInstanceState == null) {
+            initFragment(if (havePermission()) ProjectListFragment() else NeedPermissionFragment())
+            handleProjectIntent(intent)
+        }
+        supportFragmentManager.addOnBackStackChangedListener(::updateNavigation)
+        updateNavigation()
     }
 
     private fun initFragment(fragment: Fragment) {
         if (isFinishing || supportFragmentManager.isStateSaved) return
-        supportFragmentManager.transaction {
+        supportFragmentManager.beginTransaction().apply {
             replace(R.id.fragment_container, fragment)
-        }
+        }.commitNow()
     }
 
     fun setFragment(fragment: Fragment) {
@@ -172,89 +187,143 @@ class MainActivity : AppCompatActivity() {
         }
 
     fun requestForStoragePermissions() {
-        //Android is 11 (R) or above
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-            runCatching {
-                storageActivityResultLauncher.launch {
-                    action = Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION
-                    setData(Uri.fromParts("package", packageName, null))
+        if (requestingStorage) return
+        if (havePermission()) {
+            continueAfterStorageAccess()
+            return
+        }
+        requestingStorage = true
+        storageFeedback = 0
+        updateStorageScreen()
+        runCatching {
+            when {
+                Build.VERSION.SDK_INT >= Build.VERSION_CODES.R -> {
+                    runCatching {
+                        storageActivityResultLauncher.launch {
+                            action = Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION
+                            data = Uri.fromParts("package", packageName, null)
+                        }
+                    }.getOrElse {
+                        storageActivityResultLauncher.launch {
+                            action = Settings.ACTION_MANAGE_ALL_FILES_ACCESS_PERMISSION
+                        }
+                    }
                 }
-            }.onFailure {
-                storageActivityResultLauncher.launch {
-                    action = Settings.ACTION_MANAGE_ALL_FILES_ACCESS_PERMISSION
+                storageNeedsAppSettings -> storageActivityResultLauncher.launch {
+                    action = Settings.ACTION_APPLICATION_DETAILS_SETTINGS
+                    data = Uri.fromParts("package", packageName, null)
                 }
+                else -> requestPermissionsCompat(
+                    STORAGE_PERMISSION_CODE,
+                    Manifest.permission.WRITE_EXTERNAL_STORAGE,
+                    Manifest.permission.READ_EXTERNAL_STORAGE
+                )
             }
-        } else {
-            //Below android 11
-            requestPermissionsCompat(
-                STORAGE_PERMISSION_CODE,
-                Manifest.permission.WRITE_EXTERNAL_STORAGE,
-                Manifest.permission.READ_EXTERNAL_STORAGE
-            )
+        }.onFailure {
+            requestingStorage = false
+            storageFeedback = R.string.workflow_storage_launch_failed
+            updateStorageScreen()
         }
     }
 
+    private fun completeStorageRequest() {
+        requestingStorage = false
+        if (havePermission()) {
+            storageFeedback = 0
+            continueAfterStorageAccess()
+        } else {
+            storageFeedback = R.string.workflow_storage_not_granted
+            updateStorageScreen()
+        }
+    }
+
+    private fun continueAfterStorageAccess() {
+        if (!canOpenProject()) return
+        if (currentFragment is NeedPermissionFragment) {
+            initFragment(ProjectListFragment())
+            updateNavigation()
+        }
+        openPendingProject()
+    }
+
+    private fun updateStorageScreen() {
+        (currentFragment as? NeedPermissionFragment)?.refreshStorageState(this)
+    }
+
+    private fun updateNavigation() {
+        supportActionBar?.setDisplayHomeAsUpEnabled(supportFragmentManager.backStackEntryCount > 0)
+        invalidateOptionsMenu()
+    }
+
+    override fun onSupportNavigateUp(): Boolean {
+        if (supportFragmentManager.backStackEntryCount == 0) return super.onSupportNavigateUp()
+        onBackPressedDispatcher.onBackPressed()
+        return true
+    }
 
     override fun onCreateOptionsMenu(menu: Menu): Boolean {
         menuInflater.inflate(R.menu.main, menu)
-        return super.onCreateOptionsMenu(menu)
+        return true
+    }
+
+    override fun onPrepareOptionsMenu(menu: Menu): Boolean {
+        val showActions = currentFragment !is NeedPermissionFragment
+        for (index in 0 until menu.size()) menu.getItem(index).isVisible = showActions
+        return super.onPrepareOptionsMenu(menu)
     }
 
     override fun onOptionsItemSelected(item: MenuItem): Boolean {
         when (item.itemId) {
-            R.id.action_clear -> alertDialog(getString(R.string.ask_clear_cache)) {
-                positiveButton(android.R.string.ok) {
-                    lifecycleScope.launch(Dispatchers.IO) {
-                        val cleared = BuildWorkspace.clearCaches(this@MainActivity)
-                        if (cleared) withContext(Dispatchers.Main) {
-                            Toaster.instance.show(getString(R.string.clear_success))
+            R.id.action_clear -> {
+                alertDialog(getString(R.string.ask_clear_cache)) {
+                    positiveButton(android.R.string.ok) {
+                        lifecycleScope.launch(Dispatchers.IO) {
+                            val cleared = BuildWorkspace.clearCaches(this@MainActivity)
+                            if (cleared) withContext(Dispatchers.Main) {
+                                Toaster.instance.show(getString(R.string.clear_success))
+                            }
                         }
                     }
+                    setNegativeButton(android.R.string.cancel, null)
                 }
-                setNegativeButton(android.R.string.cancel, null)
             }
-
-            R.id.action_set_base -> alertDialog(getString(R.string.ask_modify_base)) {
-                val dialogBinding = DialogSetBaseBinding.inflate(layoutInflater)
-                val preference = getSharedPreferences("config", 0)
-                setView(dialogBinding.root)
-                positiveButton(android.R.string.ok) {
-                    val baseApkPackage = dialogBinding.etDialogSetBase.text.toString()
-                    preference.edit {
-                        if (baseApkPackage.isEmpty()) {
-                            remove("baseApkPackage")
-                        } else {
-                            putString("baseApkPackage", baseApkPackage)
-                        }
-                    }
-                }
-                setNegativeButton(android.R.string.cancel, null)
-                dialogBinding.etDialogSetBase.setText(
-                    preference.getString(
-                        "baseApkPackage",
-                        "github.znzsofficial.neluaj"
-                    )
-                )
-            }
-
-            R.id.action_sign_config -> {
-                SignConfigDialog(this, ::exportSigningKey).show()
-                return true
-            }
-
-            R.id.action_export_signing_key -> {
-                exportSigningKey()
-                return true
-            }
-
-            R.id.action_import_signing_key -> {
-                runCatching { importSigningKeyLauncher.launch(arrayOf("*/*")) }.onFailure {
-                    Toaster.instance.show(getString(R.string.sign_import_picker_failed))
-                }
-                return true
-            }
+            R.id.action_set_base -> openBaseSettings()
+            R.id.action_sign_config -> openSigningManager()
+            else -> return super.onOptionsItemSelected(item)
         }
-        return super.onOptionsItemSelected(item)
+        return true
+    }
+
+    fun openBaseSettings() {
+        alertDialog(getString(R.string.ask_modify_base)) {
+            val dialogBinding = DialogSetBaseBinding.inflate(layoutInflater)
+            val preference = getSharedPreferences("config", MODE_PRIVATE)
+            setView(dialogBinding.root)
+            positiveButton(android.R.string.ok) {
+                val baseApkPackage = dialogBinding.etDialogSetBase.text.toString()
+                preference.edit {
+                    if (baseApkPackage.isEmpty()) {
+                        remove("baseApkPackage")
+                    } else {
+                        putString("baseApkPackage", baseApkPackage)
+                    }
+                }
+            }
+            setNegativeButton(android.R.string.cancel, null)
+            dialogBinding.etDialogSetBase.setText(
+                preference.getString("baseApkPackage", "github.znzsofficial.neluaj")
+            )
+        }
+    }
+
+    fun openSigningManager() {
+        SignConfigDialog(this, ::exportSigningKey, ::openSigningImportPicker).show()
+    }
+
+    private fun openSigningImportPicker() {
+        runCatching { importSigningKeyLauncher.launch(arrayOf("*/*")) }.onFailure {
+            Toaster.instance.show(getString(R.string.sign_import_picker_failed))
+        }
     }
 
     private fun exportSigningKey(expected: SigningSettings? = null) {
@@ -292,12 +361,15 @@ class MainActivity : AppCompatActivity() {
 
     override fun onResumeFragments() {
         super.onResumeFragments()
-        openPendingProject()
+        continueAfterStorageAccess()
     }
 
-    override fun onSaveInstanceState(outState: android.os.Bundle) {
+    override fun onSaveInstanceState(outState: Bundle) {
         outState.putString(STATE_PENDING_PROJECT, pendingProjectPath)
         outState.putString(STATE_PENDING_SIGNING_EXPORT, pendingSigningExportHash)
+        outState.putInt(STATE_STORAGE_FEEDBACK, storageFeedback)
+        outState.putBoolean(STATE_STORAGE_REQUESTING, requestingStorage)
+        outState.putBoolean(STATE_STORAGE_APP_SETTINGS, storageNeedsAppSettings)
         super.onSaveInstanceState(outState)
     }
 
@@ -325,7 +397,8 @@ class MainActivity : AppCompatActivity() {
         intent.action = null
         intent.removeExtra(EXTRA_PROJECT_PATH)
         pendingProjectPath = path
-        openPendingProject()
+        updateStorageScreen()
+        continueAfterStorageAccess()
     }
 
     private suspend fun openProject(path: String): Boolean {

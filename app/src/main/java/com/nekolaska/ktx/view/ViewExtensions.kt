@@ -20,7 +20,13 @@ fun ImageView.setColorFilterFromAttr(@AttrRes colorAttributeResId: Int) {
 @Suppress("NOTHING_TO_INLINE")
 inline fun View.onClick(block: View.OnClickListener) = setOnClickListener(block)
 
-internal fun View.applyNavigationBarPadding(vararg paddedViews: View) {
+internal fun View.applyNavigationBarPadding(vararg paddedViews: View) =
+    applyNavigationInsets(paddedViews.asList())
+
+internal fun View.applyFixedFooterInsets(scroll: View, footer: View) =
+    applyNavigationInsets(listOf(scroll, footer), horizontalOnly = scroll)
+
+private fun View.applyNavigationInsets(paddedViews: List<View>, horizontalOnly: View? = null) {
     val initialPadding = paddedViews.associateWith { view ->
         Insets.of(view.paddingLeft, view.paddingTop, view.paddingRight, view.paddingBottom)
     }
@@ -32,7 +38,7 @@ internal fun View.applyNavigationBarPadding(vararg paddedViews: View) {
             view.updatePadding(
                 left = padding.left + safeArea.left,
                 right = padding.right + safeArea.right,
-                bottom = padding.bottom + safeArea.bottom
+                bottom = if (view === horizontalOnly) padding.bottom else padding.bottom + safeArea.bottom
             )
         }
         insets

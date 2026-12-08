@@ -201,25 +201,22 @@ internal fun prepareBuild(
         val location = context.getString(R.string.config_open_in_ide, source.resolve("init.lua").absolutePath)
         throw IOException("$message\n\n$location", error)
     }
-    validateSigning(context, config, options)
+    signingSchemeProblem(context, config.minSDK, config.targetSDK, options)?.let { throw IOException(it) }
     val apkName = createApkName(config.appName, config.versionName, config.packageName, config.versionCode)
     project.prepareLua(base.tryLoopTransferAbi, checkActive)
     checkActive()
     return BuildPreflight(base, project, config, options, MySigner(context).certificateSha256(), apkName, projectPath)
 }
 
-private fun validateSigning(context: Context, config: ProjectInitValues, options: BuildOptions) {
-    if (options.v4 && !options.v2 && !options.v3) {
-        throw IOException(context.getString(R.string.build_error_v4_needs_apk_signature))
-    }
-    if (!options.v1 && !options.v2 && !options.v3) {
-        throw IOException(context.getString(R.string.build_error_no_signature))
-    }
-    if (!options.v1 && (config.minSDK < 24 || (!options.v2 && config.minSDK < 28))) {
-        throw IOException(context.getString(R.string.build_error_signature_min_sdk, config.minSDK))
-    }
-    if (config.targetSDK >= 30 && !options.v2 && !options.v3) {
-        throw IOException(context.getString(R.string.build_error_signature_target_sdk, config.targetSDK))
+internal fun signingSchemeProblem(context: Context, minSdk: Int?, targetSdk: Int, options: BuildOptions): String? {
+    return when {
+        options.v4 && !options.v2 && !options.v3 -> context.getString(R.string.build_error_v4_needs_apk_signature)
+        !options.v1 && !options.v2 && !options.v3 -> context.getString(R.string.build_error_no_signature)
+        minSdk != null && !options.v1 && (minSdk < 24 || (!options.v2 && minSdk < 28)) ->
+            context.getString(R.string.build_error_signature_min_sdk, minSdk)
+        targetSdk >= 30 && !options.v2 && !options.v3 ->
+            context.getString(R.string.build_error_signature_target_sdk, targetSdk)
+        else -> null
     }
 }
 
@@ -250,7 +247,7 @@ private fun freezeBaseApk(
     if (archive == null || archive.identity() != base.identity) {
         throw IOException(context.getString(R.string.build_error_base_changed, packageName))
     }
-    if (archive.splitNames.isNotEmpty()) {
+    if (!archive.splitNames.isNullOrEmpty()) {
         throw IOException(context.getString(R.string.build_error_base_split, packageName))
     }
     val metadata = archive.applicationInfo?.metaData
@@ -282,7 +279,7 @@ private fun readInstalledBase(context: Context, packageName: String): InstalledB
         throw IOException(context.getString(R.string.build_error_base_missing, packageName), error)
     }
     val app = info.applicationInfo
-    if (info.splitNames.isNotEmpty() || !app?.splitSourceDirs.isNullOrEmpty()) {
+    if (!info.splitNames.isNullOrEmpty() || !app?.splitSourceDirs.isNullOrEmpty()) {
         throw IOException(context.getString(R.string.build_error_base_split, packageName))
     }
     val source = app?.sourceDir?.let(::File)?.canonicalFile
@@ -297,7 +294,7 @@ private fun readInstalledBase(context: Context, packageName: String): InstalledB
 }
 
 @Suppress("DEPRECATION")
-private fun PackageInfo.identity() = ApkIdentity(
+internal fun PackageInfo.identity() = ApkIdentity(
     packageName,
     versionName,
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) longVersionCode else versionCode.toLong()

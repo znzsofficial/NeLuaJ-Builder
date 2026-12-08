@@ -14,10 +14,10 @@
         android:paddingBottom="8dp">
 
         <TextView
+            android:id="@+id/credentials_hint"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginBottom="12dp"
-            android:text="@string/sign_import_explanation"
             android:textAppearance="?attr/textAppearanceBodyMedium" />
 
         <include
