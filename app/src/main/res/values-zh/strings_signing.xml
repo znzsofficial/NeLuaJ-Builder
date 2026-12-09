@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="sign_save_explanation">保存设置会保留当前签名证书。更改后的凭据必须能解锁当前签名私钥。</string>
+    <string name="sign_save_explanation">更新当前密钥的访问设置，证书不变。</string>
     <string name="sign_generator_details">新证书信息</string>
     <string name="sign_new_identity">生成新的签名密钥…</string>
     <string name="sign_create_identity">生成并预览</string>
@@ -36,22 +36,22 @@
     <string name="sign_replace_key_section">更换密钥</string>
     <string name="sign_set_up_key_section">设置签名密钥</string>
     <string name="sign_fingerprint_label">证书 SHA-256</string>
-    <string name="sign_loading_identity">正在读取当前签名身份…</string>
+    <string name="sign_loading_identity">正在读取签名密钥</string>
     <string name="sign_current_alias">别名：%1$s</string>
-    <string name="sign_current_unreadable">无法用别名 %1$s 读取当前证书。可以修正凭据或备份 JKS。</string>
-    <string name="sign_current_missing">当前没有可用的 JKS。可以导入现有备份或生成密钥。</string>
+    <string name="sign_current_unreadable">无法读取别名 %1$s 对应的证书。</string>
+    <string name="sign_current_missing">尚未设置签名密钥。</string>
     <string name="sign_edit_credentials">编辑当前密钥凭据</string>
     <string name="sign_generate_form_title">生成签名密钥</string>
-    <string name="sign_generate_explanation">可生成候选密钥，核对指纹后再启用。仅保存证书默认值时，当前密钥和凭据保持不变。</string>
+    <string name="sign_generate_explanation">保存证书默认值时，当前密钥和凭据保持原样。</string>
     <string name="sign_save_generation_defaults">仅保存证书默认值</string>
     <string name="sign_generate_failed">无法生成密钥。请检查证书字段和两个密码。</string>
     <string name="sign_import_form_title">检查所选 JKS</string>
     <string name="sign_confirm_generated_title">使用新生成的密钥？</string>
     <string name="sign_current_certificate">当前证书 SHA-256：\n%1$s</string>
     <string name="sign_candidate_certificate">待启用证书 SHA-256：\n%1$s</string>
-    <string name="sign_same_comparison">两张证书的指纹相同。启用后会替换保存的 JKS 和凭据，签名身份保持不变。</string>
+    <string name="sign_same_comparison">证书一致。启用后会替换 JKS 和凭据。</string>
     <string name="sign_different_comparison">证书指纹不同。用新密钥签名的 APK 无法更新用当前密钥签名的应用。</string>
-    <string name="sign_unknown_comparison">无法读取当前证书指纹。若两张证书不同，今后的 APK 无法更新用当前密钥签名的应用。</string>
-    <string name="sign_no_current_comparison">要使用此证书为后续打包签名吗？更新已安装的应用仍需匹配原签名证书。</string>
-    <string name="sign_replace_backup_hint">替换前可先备份当前 JKS。请另外保存它的别名和密码，以便恢复。</string>
+    <string name="sign_unknown_comparison">无法比较证书。证书一致时才能覆盖更新。</string>
+    <string name="sign_no_current_comparison">覆盖更新使用和已安装版本相同的证书。</string>
+    <string name="sign_replace_backup_hint">恢复备份时会用到 JKS、别名和密码。</string>
 </resources>

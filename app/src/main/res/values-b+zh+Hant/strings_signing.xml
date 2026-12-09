@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="sign_save_explanation">儲存設定會保留目前的簽章憑證。變更後的認證資訊必須能解鎖目前的私密金鑰。</string>
+    <string name="sign_save_explanation">更新目前金鑰的存取設定，憑證維持原樣。</string>
     <string name="sign_generator_details">新憑證資訊</string>
     <string name="sign_new_identity">產生新的簽章金鑰…</string>
     <string name="sign_create_identity">產生並預覽</string>
@@ -34,24 +34,24 @@
     <string name="sign_replace_key_section">更換金鑰</string>
     <string name="sign_set_up_key_section">設定簽章金鑰</string>
     <string name="sign_fingerprint_label">憑證 SHA-256</string>
-    <string name="sign_loading_identity">正在讀取目前的簽章身分…</string>
+    <string name="sign_loading_identity">正在讀取簽章金鑰</string>
     <string name="sign_current_alias">別名：%1$s</string>
-    <string name="sign_current_unreadable">無法用別名 %1$s 讀取目前的憑證。可以修正認證資訊或備份 JKS。</string>
-    <string name="sign_current_missing">目前沒有可用的 JKS。可以匯入現有備份或產生金鑰。</string>
+    <string name="sign_current_unreadable">無法讀取別名 %1$s 的憑證。</string>
+    <string name="sign_current_missing">尚未設定簽章金鑰。</string>
     <string name="sign_edit_credentials">編輯目前金鑰的認證資訊</string>
     <string name="sign_generate_form_title">產生簽章金鑰</string>
-    <string name="sign_generate_explanation">可先產生候選金鑰，確認指紋後再啟用。只儲存憑證預設值時，目前的金鑰和認證資訊會維持原樣。</string>
+    <string name="sign_generate_explanation">儲存憑證預設值時，目前的金鑰和認證資訊維持原樣。</string>
     <string name="sign_save_generation_defaults">僅儲存憑證預設值</string>
     <string name="sign_generate_failed">無法產生金鑰。請檢查憑證欄位和兩組密碼。</string>
     <string name="sign_import_form_title">驗證所選的 JKS</string>
     <string name="sign_confirm_generated_title">使用新產生的金鑰？</string>
     <string name="sign_current_certificate">目前憑證的 SHA-256：\n%1$s</string>
     <string name="sign_candidate_certificate">候選憑證的 SHA-256：\n%1$s</string>
-    <string name="sign_same_comparison">兩張憑證相符。使用此金鑰會取代儲存的 JKS 和認證資訊，簽章身分維持不變。</string>
+    <string name="sign_same_comparison">憑證相符。啟用後會取代 JKS 和認證資訊。</string>
     <string name="sign_different_comparison">兩張憑證不同。使用此金鑰簽署的 APK 無法更新以目前金鑰簽署的應用程式。</string>
-    <string name="sign_unknown_comparison">無法讀取目前的憑證指紋。若兩張憑證不同，日後的 APK 無法更新以目前金鑰簽署的應用程式。</string>
-    <string name="sign_no_current_comparison">後續打包要使用此憑證嗎？更新已安裝的應用程式仍需使用相符的簽章憑證。</string>
-    <string name="sign_replace_backup_hint">取代前可先備份目前的 JKS。請另外儲存它的別名和密碼，以便還原。</string>
+    <string name="sign_unknown_comparison">無法比較憑證。憑證相符時才能覆蓋更新。</string>
+    <string name="sign_no_current_comparison">覆蓋更新會使用與已安裝版本相同的憑證。</string>
+    <string name="sign_replace_backup_hint">還原備份時會用到 JKS、別名和密碼。</string>
 
     <string name="sign_alias">金鑰別名</string>
     <string name="sign_key_pass">金鑰密碼</string>

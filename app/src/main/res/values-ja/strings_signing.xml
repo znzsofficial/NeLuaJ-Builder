@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="sign_save_explanation">設定を保存しても、現在の署名証明書は変わりません。変更後の認証情報で現在の秘密鍵を開ける必要があります。</string>
+    <string name="sign_save_explanation">現在の鍵の認証情報を更新します。証明書はそのままです。</string>
     <string name="sign_generator_details">新しい証明書の情報</string>
     <string name="sign_new_identity">新しい署名鍵を生成…</string>
     <string name="sign_create_identity">生成してプレビュー</string>
@@ -34,24 +34,24 @@
     <string name="sign_replace_key_section">鍵の置き換え</string>
     <string name="sign_set_up_key_section">署名鍵の設定</string>
     <string name="sign_fingerprint_label">証明書の SHA-256</string>
-    <string name="sign_loading_identity">現在の署名 ID を読み込み中…</string>
+    <string name="sign_loading_identity">署名鍵を読み込み中</string>
     <string name="sign_current_alias">エイリアス：%1$s</string>
-    <string name="sign_current_unreadable">エイリアス %1$s で現在の証明書を読み込めません。認証情報を編集するか、JKS をバックアップしてください。</string>
-    <string name="sign_current_missing">現在使用できる JKS がありません。バックアップをインポートするか、新しい鍵を生成してください。</string>
+    <string name="sign_current_unreadable">エイリアス %1$s の証明書を読み込めませんでした。</string>
+    <string name="sign_current_missing">署名鍵はまだ設定されていません。</string>
     <string name="sign_edit_credentials">現在の鍵の認証情報を編集</string>
     <string name="sign_generate_form_title">署名鍵の生成</string>
-    <string name="sign_generate_explanation">候補の鍵を生成し、指紋を確認してから使用できます。証明書の既定値を保存しても、現在の鍵と認証情報は変わりません。</string>
+    <string name="sign_generate_explanation">証明書の既定値を保存しても、現在の鍵と認証情報は変わりません。</string>
     <string name="sign_save_generation_defaults">証明書の既定値のみ保存</string>
     <string name="sign_generate_failed">鍵を生成できませんでした。証明書の項目と 2 種類のパスワードを確認してください。</string>
     <string name="sign_import_form_title">選択した JKS の検証</string>
     <string name="sign_confirm_generated_title">生成した署名鍵を使用しますか？</string>
     <string name="sign_current_certificate">現在の証明書の SHA-256：\n%1$s</string>
     <string name="sign_candidate_certificate">候補の証明書の SHA-256：\n%1$s</string>
-    <string name="sign_same_comparison">証明書は一致しています。この鍵を使用すると、保存済みの JKS と認証情報は置き換わりますが、署名 ID は変わりません。</string>
+    <string name="sign_same_comparison">証明書は一致しています。有効にすると JKS と認証情報が置き換わります。</string>
     <string name="sign_different_comparison">証明書が異なります。この鍵で署名した APK では、現在の鍵で署名されたアプリを更新できません。</string>
-    <string name="sign_unknown_comparison">現在の証明書の指紋を確認できません。証明書が異なる場合、今後の APK では現在の鍵で署名されたアプリを更新できません。</string>
-    <string name="sign_no_current_comparison">今後のビルドにこの証明書を使用しますか？インストール済みのアプリを更新するには、元の署名証明書と一致する必要があります。</string>
-    <string name="sign_replace_backup_hint">置き換える前に、現在の JKS をバックアップできます。復元に備えて、エイリアスとパスワードは別に保管してください。</string>
+    <string name="sign_unknown_comparison">証明書を比較できませんでした。証明書が一致する場合に上書き更新できます。</string>
+    <string name="sign_no_current_comparison">上書き更新には、インストール済みのアプリと同じ証明書を使います。</string>
+    <string name="sign_replace_backup_hint">復元時は JKS、エイリアス、パスワードを使います。</string>
 
     <string name="sign_alias">鍵のエイリアス</string>
     <string name="sign_key_pass">鍵のパスワード</string>

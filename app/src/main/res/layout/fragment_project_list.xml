@@ -13,11 +13,16 @@
         android:paddingVertical="8dp"
         android:visibility="gone" />
 
+    <include
+        android:id="@+id/list_loading"
+        layout="@layout/view_loading_skeleton" />
+
     <androidx.core.widget.NestedScrollView
         android:id="@+id/list_status_scroll"
         android:layout_width="match_parent"
         android:layout_height="match_parent"
-        android:clipToPadding="false">
+        android:clipToPadding="false"
+        android:visibility="gone">
 
         <com.google.android.material.card.MaterialCardView
             style="@style/Widget.Material3.CardView.Filled"
@@ -41,7 +46,6 @@
                     android:layout_height="wrap_content"
                     android:accessibilityHeading="true"
                     android:accessibilityLiveRegion="polite"
-                    android:text="@string/workflow_projects_loading"
                     android:textAppearance="?attr/textAppearanceTitleLarge"
                     android:textColor="?attr/colorOnSurface" />
 
@@ -53,13 +57,6 @@
                     android:textAppearance="?attr/textAppearanceBodyMedium"
                     android:textColor="?attr/colorOnSurfaceVariant"
                     android:textIsSelectable="true" />
-
-                <com.google.android.material.progressindicator.LinearProgressIndicator
-                    android:id="@+id/list_progress"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:layout_marginTop="16dp"
-                    android:indeterminate="true" />
 
                 <com.google.android.material.textview.MaterialTextView
                     android:id="@+id/list_hint"

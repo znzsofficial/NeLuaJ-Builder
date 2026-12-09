@@ -1,14 +1,14 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="history_loading">ビルド記録を読み込み中</string>
-    <string name="history_empty">出力フォルダに APK が残っているビルド記録はありません。このプロジェクトで新たにエクスポートした APK はここに表示されます。</string>
+    <string name="history_loading">ビルド履歴を読み込み中</string>
+    <string name="history_empty">このプロジェクトのエクスポート済み APK がありません。</string>
     <string name="history_limit">最新の %1$d 件を表示しています。</string>
     <string name="history_load_failed">ビルド記録を読み込めませんでした。ファイルへのアクセス権を確認してから、もう一度お試しください。</string>
     <string name="history_retry">再試行</string>
     <string name="history_version">%1$s（%2$d）</string>
-    <string name="history_record_title">保存済み APK の詳細</string>
+    <string name="history_record_title">APK の詳細</string>
     <string name="history_close_record">閉じる</string>
-    <string name="history_handoff_check_hint">Builder は、インストールまたは共有の前に、APK のハッシュ、署名、パッケージ名、バージョンをビルド記録と照合します。</string>
+    <string name="history_handoff_check_hint">インストールや共有の前に APK を検証します。</string>
     <string name="history_apk_size">%1$,d バイト</string>
     <string name="history_row_meta">%1$s · %2$,d バイト</string>
     <string name="history_file_time">ファイルの更新日時：%1$s</string>

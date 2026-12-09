@@ -36,6 +36,9 @@ import com.nekolaska.utils.ApkHandoff
 import com.nekolaska.utils.copyBuildValue
 import com.nekolaska.utils.displayIdentity
 import com.nekolaska.utils.groupDigest
+import com.nekolaska.widget.SkeletonShape
+import com.nekolaska.widget.configureSkeleton
+import com.nekolaska.ktx.view.revealLoadedPanel
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -61,8 +64,10 @@ class BuildHistoryFragment : ProviderFragment() {
     }
     private var binding: FragmentBuildHistoryBinding? = null
     private var loadJob: Job? = null
+    private var lastEntries: List<BuildHistoryEntry>? = null
     private val apkHandoff = ApkHandoff(this)
     private var details: AlertDialog? = null
+    private var receiptContent: ViewGroup? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -81,12 +86,14 @@ class BuildHistoryFragment : ProviderFragment() {
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
         super.onViewCreated(view, savedInstanceState)
         val views = checkNotNull(binding)
+        views.historyLoading.configureSkeleton(SkeletonShape.HISTORY, R.string.history_loading)
         views.projectName.text = project.file.name
         project.iconPath?.let { views.projectIcon.load(it) }
         val adapter = HistoryAdapter(::showEntry)
         views.historyList.linearLayoutManager()
         views.historyList.adapter = adapter
         views.historyRetry.setOnClickListener { loadHistory(views, adapter) }
+        lastEntries?.let { renderHistory(views, adapter, it) }
 
         view.applyNavigationBarPadding(view)
     }
@@ -101,12 +108,13 @@ class BuildHistoryFragment : ProviderFragment() {
 
     private fun loadHistory(views: FragmentBuildHistoryBinding, adapter: HistoryAdapter) {
         loadJob?.cancel()
-        views.historyProgress.isVisible = true
-        views.historyStatus.isVisible = false
-        views.historyRetry.isVisible = false
+        val loading = views.historyLoading.root
+        loading.clear()
+        if (!views.historyList.isVisible && !views.historyStatus.isVisible) loading.showIfSlow()
+        views.historyRetry.isEnabled = false
         loadJob = viewLifecycleOwner.lifecycleScope.launch {
-            try {
-                val entries = withContext(Dispatchers.IO) {
+            val entries = try {
+                withContext(Dispatchers.IO) {
                     val storage = Environment.getExternalStorageDirectory()
                     val folder = resolveSelectedProject(project.file, storage)
                     val savedPackage = runCatching {
@@ -116,24 +124,38 @@ class BuildHistoryFragment : ProviderFragment() {
                     val job = currentCoroutineContext()
                     readBuildHistory(storage, historyProjectPath(folder, storage), savedPackage) { job.ensureActive() }
                 }
-                adapter.submitList(entries)
-                if (entries.isEmpty()) {
-                    views.historyStatus.setText(R.string.history_empty)
-                    views.historyStatus.isVisible = true
-                } else if (entries.size == HISTORY_LIMIT) {
-                    views.historyStatus.text = getString(R.string.history_limit, HISTORY_LIMIT)
-                    views.historyStatus.isVisible = true
-                }
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (_: Exception) {
-                adapter.submitList(emptyList())
+                loading.clear()
+                lastEntries = null
+                adapter.submitList(null)
+                views.historyList.isVisible = false
                 views.historyStatus.setText(R.string.history_load_failed)
                 views.historyStatus.isVisible = true
+                views.historyRetry.isEnabled = true
                 views.historyRetry.isVisible = true
+                return@launch
             }
-            views.historyProgress.isVisible = false
+            val replacedPlaceholder = loading.isVisible
+            loading.clear()
+            if (entries != lastEntries) {
+                lastEntries = entries
+                renderHistory(views, adapter, entries)
+                if (replacedPlaceholder) views.historyList.revealLoadedPanel()
+            }
         }
+    }
+
+    private fun renderHistory(views: FragmentBuildHistoryBinding, adapter: HistoryAdapter, entries: List<BuildHistoryEntry>) {
+        adapter.submitList(entries.takeIf { it.isNotEmpty() })
+        views.historyList.isVisible = entries.isNotEmpty()
+        when {
+            entries.isEmpty() -> views.historyStatus.setText(R.string.history_empty)
+            entries.size == HISTORY_LIMIT -> views.historyStatus.text = getString(R.string.history_limit, HISTORY_LIMIT)
+        }
+        views.historyStatus.isVisible = entries.isEmpty() || entries.size == HISTORY_LIMIT
+        views.historyRetry.isVisible = false
     }
 
     private fun showEntry(entry: BuildHistoryEntry) {
@@ -143,29 +165,51 @@ class BuildHistoryFragment : ProviderFragment() {
         val target = entry.target
         val receipt = ItemBuildHistoryReceiptBinding.inflate(layoutInflater)
         val file = Environment.getExternalStorageDirectory().resolve("LuaJ/Builds").resolve(target.apkName)
-        receipt.bindReceipt(target, file, entry.base, entry.schemes, entry.modifiedAt)
+        receipt.bindReceipt(target, file, entry.base, entry.schemes, entry.modifiedAt, animateVerification = true)
         receipt.historyHandoffHint.isVisible = true
+        receipt.shareApk.isVisible = true
         val content = ScrollView(context).apply {
             val inset = 24f.dp.toInt()
             setPadding(inset, 8f.dp.toInt(), inset, 0)
             addView(receipt.root)
         }
-        details = MaterialAlertDialogBuilder(context)
+        val dialog = MaterialAlertDialogBuilder(context)
             .setTitle(R.string.history_record_title)
             .setView(content)
             .setNegativeButton(R.string.history_close_record, null)
-            .setNeutralButton(R.string.build_share) { _, _ ->
-                if (owner === binding && isResumed) apkHandoff.start(target, install = false)
-            }
             .setPositiveButton(R.string.install) { _, _ ->
                 if (owner === binding && isResumed) apkHandoff.start(target, install = true)
             }
             .show()
+        receipt.shareApk.setOnClickListener {
+            if (owner === binding && isResumed) {
+                dialog.dismiss()
+                apkHandoff.start(target, install = false)
+            }
+        }
+        details = dialog
+        receiptContent = receipt.root
+        dialog.setOnDismissListener {
+            receipt.root.finishBuildDisclosure()
+            if (details === dialog) {
+                details = null
+                receiptContent = null
+            }
+        }
+    }
+
+    override fun onStop() {
+        loadJob?.cancel()
+        loadJob = null
+        binding?.historyLoading?.root?.clear()
+        receiptContent?.finishBuildDisclosure()
+        super.onStop()
     }
 
     override fun onDestroyView() {
         details?.dismiss()
         details = null
+        receiptContent = null
         binding?.historyList?.adapter = null
         binding = null
         super.onDestroyView()
@@ -177,7 +221,8 @@ internal fun ItemBuildHistoryReceiptBinding.bindReceipt(
     file: File,
     base: ApkIdentity,
     schemes: List<String>,
-    modifiedAt: Long? = null
+    modifiedAt: Long? = null,
+    animateVerification: Boolean = false
 ) {
     val context = root.context
     apkName.text = target.apkName
@@ -192,6 +237,7 @@ internal fun ItemBuildHistoryReceiptBinding.bindReceipt(
     signerFingerprint.text = context.getString(R.string.build_certificate_fingerprint, target.certificateSha256.groupDigest())
     apkDigest.text = context.getString(R.string.history_apk_digest, target.apkSha256.groupDigest())
     toggleVerification.setOnClickListener {
+        if (animateVerification) root.beginBuildDisclosure(verificationDetails)
         verificationDetails.isVisible = !verificationDetails.isVisible
         toggleVerification.setText(
             if (verificationDetails.isVisible) R.string.history_hide_verification else R.string.history_show_verification

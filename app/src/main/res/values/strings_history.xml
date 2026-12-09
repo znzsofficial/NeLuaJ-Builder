@@ -1,15 +1,15 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="build_history_title">Build history</string>
-    <string name="history_loading">Reading build records</string>
-    <string name="history_empty">No build records with an APK in the output folder. New exports for this project will appear here.</string>
+    <string name="history_loading">Loading build history</string>
+    <string name="history_empty">No exported APKs found for this project.</string>
     <string name="history_limit">Showing the %1$d most recent records.</string>
     <string name="history_load_failed">Could not read the build records. Check file access and try again.</string>
     <string name="history_retry">Retry</string>
     <string name="history_version">%1$s (%2$d)</string>
-    <string name="history_record_title">Saved APK receipt</string>
+    <string name="history_record_title">APK details</string>
     <string name="history_close_record">Close</string>
-    <string name="history_handoff_check_hint">Before installing or sharing, Builder checks the APK’s digest, signature, package, and version against its receipt.</string>
+    <string name="history_handoff_check_hint">The APK is verified before installing or sharing.</string>
     <string name="history_apk_size">%1$,d bytes</string>
     <string name="history_row_meta">%1$s · %2$,d bytes</string>
     <string name="history_file_time">File modified: %1$s</string>

@@ -47,16 +47,6 @@
         </LinearLayout>
     </com.google.android.material.card.MaterialCardView>
 
-    <com.google.android.material.progressindicator.LinearProgressIndicator
-        android:id="@+id/history_progress"
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:layout_marginHorizontal="16dp"
-        android:layout_marginTop="8dp"
-        android:contentDescription="@string/history_loading"
-        android:indeterminate="true"
-        android:visibility="gone" />
-
     <com.google.android.material.textview.MaterialTextView
         android:id="@+id/history_status"
         android:layout_width="match_parent"
@@ -78,12 +68,22 @@
         android:text="@string/history_retry"
         android:visibility="gone" />
 
-    <androidx.recyclerview.widget.RecyclerView
-        android:id="@+id/history_list"
+    <FrameLayout
         android:layout_width="match_parent"
         android:layout_height="0dp"
-        android:layout_weight="1"
-        android:clipToPadding="false"
-        android:paddingTop="4dp"
-        android:paddingBottom="12dp" />
+        android:layout_weight="1">
+
+        <androidx.recyclerview.widget.RecyclerView
+            android:id="@+id/history_list"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:clipToPadding="false"
+            android:paddingTop="4dp"
+            android:paddingBottom="12dp"
+            android:visibility="gone" />
+
+        <include
+            android:id="@+id/history_loading"
+            layout="@layout/view_loading_skeleton" />
+    </FrameLayout>
 </LinearLayout>

@@ -1,9 +1,11 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="build_review_action">檢查打包內容</string>
-    <string name="build_review_title">確認打包內容</string>
-    <string name="build_confirm_action">確認並打包</string>
-    <string name="build_frozen_inputs_hint">本次使用已固定的專案檔案和基礎 APK 副本。簽章時會再次核對憑證。</string>
+    <string name="build_review_title">打包確認</string>
+    <string name="build_confirm_action">開始打包</string>
+    <string name="build_frozen_inputs_hint">本次使用這裡顯示的專案與基礎 APK 副本。</string>
+    <string name="build_review_details">打包詳細資料</string>
+    <string name="build_review_details_note">檔案同名時會加上後綴。簽章時會再次核對憑證。</string>
     <string name="build_base_runtime">基礎執行環境</string>
     <string name="build_project_assets">專案資源</string>
     <string name="build_package_version">%1$s\n%2$s（%3$s）</string>
@@ -22,7 +24,7 @@
     <string name="build_progress_steps">%1$d / %2$d</string>
     <string name="build_cancelling">正在取消並清理暫存檔案…</string>
     <string name="build_retry_preflight">使用相同選項重試</string>
-    <string name="build_edit_options">返回打包選項</string>
+    <string name="build_edit_options">編輯選項</string>
     <string name="build_review_interrupted">本次打包已中斷。重試可重新檢查目前的打包內容。</string>
     <string name="build_error_base_missing">尚未安裝所選的基礎執行環境：%1$s</string>
     <string name="build_error_base_split">所選執行環境使用分割 APK：%1$s。請選擇獨立的基礎 APK。</string>
@@ -32,14 +34,14 @@
     <string name="build_error_init_return_table">此基礎執行環境無法讀取 init.lua 傳回的設定表。請選用較新的基礎 APK，或在 init.lua 中使用頂層指派。</string>
     <string name="build_error_init_bom">此基礎執行環境無法讀取含 UTF-8 BOM 的 init.lua。請選用較新的基礎 APK，或啟用 Lua 預先編譯。</string>
     <string name="build_error_snapshot_changed">已準備好的基礎 APK 已變更。請重新檢查打包內容再繼續。</string>
-    <string name="build_error_signer_changed">確認後簽章身分已變更。請檢查目前的金鑰，再重新檢查打包內容。</string>
+    <string name="build_error_signer_changed">簽章金鑰已變更，可使用新金鑰重新檢查打包內容。</string>
     <string name="build_error_no_signature">請選擇至少一種 APK 簽章方式（V1、V2 或 V3）。</string>
     <string name="build_error_v4_needs_apk_signature">使用 V4 簽章時，請同時選取 V2 或 V3。</string>
     <string name="build_error_signature_min_sdk">所選簽章方式不支援專案的最低 Android API（%1$d）。請啟用相容的簽章方式。</string>
     <string name="build_error_signature_target_sdk">專案的目標 Android API 是 %1$d，必須使用 V2 或 V3 簽章。</string>
     <string name="build_error_cleanup">無法清除應用程式專用的打包暫存目錄。</string>
     <string name="build_error_cancel_cleanup">打包已取消，但清理未完成。請查看打包日誌。</string>
-    <string name="build_frozen_project">本次固定使用的專案版本</string>
+    <string name="build_frozen_project">專案</string>
     <string name="build_frozen_app">%1$s\n%2$s</string>
     <string name="build_nondefault_options">變更的選項</string>
     <string name="build_signing_summary">%1$s · SHA-256 %2$s…%3$s</string>
@@ -56,13 +58,13 @@
     <string name="build_keep_accessibility">在資訊清單中保留無障礙服務</string>
     <string name="build_keep_wallpaper">在資訊清單中保留桌布服務</string>
     <string name="build_keep_notifications">在資訊清單中保留通知監聽服務</string>
-    <string name="build_preflight_hint">正在複製打包檔案，並檢查專案、基礎執行環境和簽章金鑰。</string>
+    <string name="build_preflight_hint">檢查專案、基礎 APK 與簽章金鑰。</string>
     <string name="build_in_progress">正在打包 APK</string>
     <string name="build_waiting_classes">等待選擇類別</string>
     <string name="build_reading_classes">正在讀取反組譯後的類別清單…</string>
-    <string name="build_waiting_classes_hint">選定是否移除類別後，才會重新打包。</string>
+    <string name="build_waiting_classes_hint">打包已暫停，可選擇要移除的類別。</string>
     <string name="build_open_class_picker">選擇類別</string>
-    <string name="build_class_selection_help">勾選要從本次 APK 移除的類別。按返回鍵可回到等待畫面。</string>
+    <string name="build_class_selection_help">勾選的類別會從本次 APK 移除。</string>
     <string name="build_remove_classes_continue">移除所選類別並繼續</string>
     <string name="build_keep_classes_continue">保留全部類別並繼續</string>
     <string name="build_cancel_attempt">取消本次打包</string>
@@ -71,7 +73,7 @@
     <string name="build_confirmed_event">已確認本次固定使用的打包內容</string>
     <string name="build_export_event">已匯出 %1$s</string>
     <string name="build_apk_exported">APK 已匯出</string>
-    <string name="build_export_verified">匯出時已驗證套件名稱、版本與簽章。</string>
+    <string name="build_export_verified">套件名稱、版本與簽章已核對。</string>
     <string name="build_recheck_inputs">重新檢查打包內容</string>
     <string name="build_open_base_settings">開啟基礎應用程式設定</string>
     <string name="build_open_signing_settings">開啟簽章管理</string>

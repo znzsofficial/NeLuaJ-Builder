@@ -1,7 +1,8 @@
 package com.f3401pal
 
-import android.content.res.Resources
+import android.animation.ValueAnimator
 import android.content.Context
+import android.content.res.Resources
 import android.util.AttributeSet
 import android.view.LayoutInflater
 import android.view.View
@@ -15,9 +16,12 @@ import com.nekolaska.Builder.R
 class CheckableTreeView<T : Checkable> : RecyclerView, CheckableTree<T> {
     val Int.px: Int
         get() = (this * Resources.getSystem().displayMetrics.density).toInt()
+    private val rowAnimator = itemAnimator
     private val adapter: TreeAdapter<T> by lazy {
-        val indentation = indentation.px
-        TreeAdapter<T>(indentation)
+        TreeAdapter<T>(indentation.px) {
+            val animator = if (ValueAnimator.areAnimatorsEnabled()) rowAnimator else null
+            if (itemAnimator !== animator) itemAnimator = animator
+        }
     }
 
     constructor(context: Context) : super(context)
@@ -49,19 +53,21 @@ class CheckableTreeView<T : Checkable> : RecyclerView, CheckableTree<T> {
 
 }
 
-class TreeAdapter<T : Checkable>(private val indentation: Int) :
-    RecyclerView.Adapter<TreeAdapter<T>.ViewHolder>() {
+private class TreeAdapter<T : Checkable>(
+    private val indentation: Int,
+    private val updateRowMotion: () -> Unit
+) : RecyclerView.Adapter<TreeAdapter<T>.ViewHolder>() {
 
     internal val nodes: MutableList<TreeNode<T>> = mutableListOf()
 
     private val expandCollapseToggleHandler: (TreeNode<T>, ViewHolder) -> Unit =
         { node, viewHolder ->
-            if (node.isExpanded) {
-                collapse(viewHolder.bindingAdapterPosition)
-            } else {
-                expand(viewHolder.bindingAdapterPosition)
+            val position = viewHolder.bindingAdapterPosition
+            if (position != RecyclerView.NO_POSITION) {
+                updateRowMotion()
+                if (node.isExpanded) collapse(position) else expand(position)
+                viewHolder.updateExpandIcon(node, animated = true)
             }
-            viewHolder.updateExpandIcon(node)
         }
 
     init {
@@ -124,24 +130,29 @@ class TreeAdapter<T : Checkable>(private val indentation: Int) :
         RecyclerView.ViewHolder(view) {
 
         private val expandIndicator: ImageView = itemView.findViewById(R.id.expandIndicator)
+        private var targetRotation = 0f
 
-        internal fun updateExpandIcon(node: TreeNode<T>) {
-            if (node.isLeaf()) {
-                // 叶子节点：隐藏箭头但保留占位，保持对齐
-                expandIndicator.visibility = View.INVISIBLE
-            } else {
-                expandIndicator.visibility = View.VISIBLE
-                expandIndicator.setImageResource(R.drawable.ic_chevron_right)
-                // 展开时箭头朝下（90°），折叠时朝右（0°），带动画
-                val targetRotation = if (node.isExpanded) 90f else 0f
-                if (expandIndicator.rotation != targetRotation) {
-                    expandIndicator.animate()
-                        .rotation(targetRotation)
-                        .setDuration(200)
-                        .start()
-                } else {
-                    expandIndicator.rotation = targetRotation
+        init {
+            expandIndicator.addOnAttachStateChangeListener(object : View.OnAttachStateChangeListener {
+                override fun onViewAttachedToWindow(view: View) = Unit
+
+                override fun onViewDetachedFromWindow(view: View) {
+                    view.animate().cancel()
+                    view.rotation = targetRotation
                 }
+            })
+        }
+
+        internal fun updateExpandIcon(node: TreeNode<T>, animated: Boolean = false) {
+            targetRotation = if (node.isExpanded) 90f else 0f
+            val leaf = node.isLeaf()
+            expandIndicator.visibility = if (leaf) View.INVISIBLE else View.VISIBLE
+            if (!leaf) expandIndicator.setImageResource(R.drawable.ic_chevron_right)
+            expandIndicator.animate().cancel()
+            if (animated && !leaf && ValueAnimator.areAnimatorsEnabled()) {
+                expandIndicator.animate().rotation(targetRotation).setDuration(150L).start()
+            } else {
+                expandIndicator.rotation = targetRotation
             }
         }
 

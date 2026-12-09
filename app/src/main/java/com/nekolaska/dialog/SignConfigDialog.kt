@@ -30,9 +30,13 @@ import com.nekolaska.apk.SigningCredentials
 import com.nekolaska.apk.SigningIdentityChangedException
 import com.nekolaska.apk.SigningSettings
 import com.nekolaska.apk.StagedSigningKey
+import com.nekolaska.ktx.view.finishPanelMotion
+import com.nekolaska.ktx.view.revealLoadedPanel
 import com.nekolaska.utils.Toaster
 import com.nekolaska.utils.copyBuildValue
 import com.nekolaska.utils.groupDigest
+import com.nekolaska.widget.SkeletonShape
+import com.nekolaska.widget.configureSkeleton
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -56,6 +60,8 @@ internal class SignConfigDialog(
     fun show() {
         if (!canShowDialog) return
         val binding = DialogSignConfigBinding.inflate(activity.layoutInflater)
+        binding.identityLoading.configureSkeleton(SkeletonShape.IDENTITY, R.string.sign_loading_identity)
+        val placeholder = binding.identityLoading.root
         val dialog = MaterialAlertDialogBuilder(activity)
             .setTitle(R.string.sign_manager_title)
             .setView(binding.root)
@@ -64,8 +70,11 @@ internal class SignConfigDialog(
         val loading = activity.lifecycleScope.launch {
             val identity = readIdentity()
             if (!dialog.isShowing) return@launch
+            val showedPlaceholder = placeholder.isVisible
+            placeholder.clear()
             if (identity == null) {
                 binding.identityStatus.setText(R.string.sign_settings_unavailable)
+                binding.identityStatus.isVisible = true
                 return@launch
             }
             val settings = identity.settings
@@ -75,6 +84,7 @@ internal class SignConfigDialog(
                 settings.hasKey -> activity.getString(R.string.sign_current_unreadable, settings.config.credentials.alias)
                 else -> activity.getString(R.string.sign_current_missing)
             }
+            binding.identityStatus.isVisible = true
             binding.fingerprintDetails.isVisible = fingerprint != null
             if (fingerprint != null) {
                 binding.currentFingerprint.text = fingerprint.groupDigest()
@@ -102,8 +112,19 @@ internal class SignConfigDialog(
                 openImportPicker?.invoke()
             }
             binding.identityActions.isVisible = true
+            if (showedPlaceholder) binding.identityActions.revealLoadedPanel()
         }
-        dialog.dismissOnDestroy { loading.cancel() }
+        dialog.dismissOnDestroy(onEvent = { event ->
+            if (event == Lifecycle.Event.ON_START && loading.isActive) placeholder.showIfSlow()
+            if (event == Lifecycle.Event.ON_STOP) {
+                placeholder.clear()
+                binding.identityActions.finishPanelMotion()
+            }
+        }) {
+            loading.cancel()
+            placeholder.clear()
+            binding.identityActions.finishPanelMotion()
+        }
     }
 
     fun showImport(uri: Uri) = activity.lifecycleScope.launch {
@@ -242,9 +263,12 @@ internal class SignConfigDialog(
         editStorePass.isEnabled = editable
     }
 
-    private fun AlertDialog.dismissOnDestroy(onDismiss: () -> Unit = {}) {
+    private fun AlertDialog.dismissOnDestroy(
+        onEvent: (Lifecycle.Event) -> Unit = {},
+        onDismiss: () -> Unit = {}
+    ) {
         val observer = LifecycleEventObserver { _, event ->
-            if (event == Lifecycle.Event.ON_DESTROY) dismiss()
+            if (event == Lifecycle.Event.ON_DESTROY) dismiss() else onEvent(event)
         }
         setOnDismissListener {
             activity.lifecycle.removeObserver(observer)

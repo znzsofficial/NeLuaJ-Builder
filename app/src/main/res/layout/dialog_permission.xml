@@ -26,7 +26,12 @@
             android:layout_width="match_parent"
             android:layout_height="match_parent"
             android:clipToPadding="false"
-            android:paddingVertical="8dp" />
+            android:paddingVertical="8dp"
+            android:visibility="invisible" />
+
+        <include
+            android:id="@+id/permission_loading"
+            layout="@layout/view_loading_skeleton" />
 
         <com.google.android.material.textview.MaterialTextView
             android:id="@+id/permission_status"
@@ -35,9 +40,9 @@
             android:layout_gravity="center_vertical"
             android:accessibilityLiveRegion="polite"
             android:paddingHorizontal="24dp"
-            android:text="@string/workflow_permissions_loading"
             android:textAppearance="?attr/textAppearanceBodyLarge"
-            android:textColor="?attr/colorOnSurface" />
+            android:textColor="?attr/colorOnSurface"
+            android:visibility="gone" />
     </FrameLayout>
 
     <LinearLayout

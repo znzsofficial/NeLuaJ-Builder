@@ -13,6 +13,8 @@ import android.view.View
 import android.view.ViewGroup
 import androidx.activity.OnBackPressedCallback
 import androidx.appcompat.R as AppCompatR
+import androidx.core.view.ViewCompat
+import androidx.core.view.accessibility.AccessibilityNodeInfoCompat.AccessibilityActionCompat
 import androidx.core.view.isVisible
 import androidx.fragment.app.FragmentManager
 import androidx.lifecycle.ViewModel
@@ -28,6 +30,7 @@ import com.nekolaska.Builder.R
 import com.nekolaska.Builder.databinding.FragmentBuildExecutingBinding
 import com.nekolaska.MainActivity
 import com.nekolaska.apk.ApkHandoffTarget
+import com.nekolaska.apk.ApkIdentity
 import com.nekolaska.apk.BuildPreflight
 import com.nekolaska.apk.BuildStage
 import com.nekolaska.apk.BuildWorkspace
@@ -44,11 +47,12 @@ import com.nekolaska.data.InitConfigException
 import com.nekolaska.data.ProjectItem
 import com.nekolaska.dialog.SelectDialog
 import com.nekolaska.ktx.io.LuaConfigParseException
-import com.nekolaska.ktx.view.applyNavigationBarPadding
+import com.nekolaska.ktx.view.applyFixedFooterInsets
+import com.nekolaska.ktx.view.finishPanelMotion
+import com.nekolaska.ktx.view.revealLoadedPanel
 import com.nekolaska.utils.ApkHandoff
 import com.nekolaska.utils.Toaster
 import com.nekolaska.utils.copyBuildValue
-import com.nekolaska.utils.displayIdentity
 import com.nekolaska.utils.groupDigest
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
@@ -75,6 +79,7 @@ class BuildExecutingFragment : ProviderFragment() {
         private const val ARG_TITLE = "arg_title"
         private const val STATE_LOG_EXPANDED = "build_log_expanded"
         private const val STATE_CERTIFICATE_EXPANDED = "build_certificate_expanded"
+        private const val STATE_REVIEW_DETAILS_EXPANDED = "build_review_details_expanded"
 
         fun newInstance(project: ProjectItem, options: BuildOptions, basePackage: String, title: String) =
             BuildExecutingFragment().apply {
@@ -103,6 +108,7 @@ class BuildExecutingFragment : ProviderFragment() {
     private var displayedPhase: BuildPhase? = null
     private var logExpanded = false
     private var certificateExpanded = false
+    private var reviewDetailsExpanded = false
     private var leaving = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -110,6 +116,7 @@ class BuildExecutingFragment : ProviderFragment() {
         apkHandoff.restore(savedInstanceState)
         logExpanded = savedInstanceState?.getBoolean(STATE_LOG_EXPANDED) == true
         certificateExpanded = savedInstanceState?.getBoolean(STATE_CERTIFICATE_EXPANDED) == true
+        reviewDetailsExpanded = savedInstanceState?.getBoolean(STATE_REVIEW_DETAILS_EXPANDED) == true
     }
 
     override fun onSaveInstanceState(outState: Bundle) {
@@ -117,6 +124,7 @@ class BuildExecutingFragment : ProviderFragment() {
         apkHandoff.save(outState)
         outState.putBoolean(STATE_LOG_EXPANDED, logExpanded)
         outState.putBoolean(STATE_CERTIFICATE_EXPANDED, certificateExpanded)
+        outState.putBoolean(STATE_REVIEW_DETAILS_EXPANDED, reviewDetailsExpanded)
     }
 
     override fun onCreateView(inflater: LayoutInflater, container: ViewGroup?, savedInstanceState: Bundle?): View =
@@ -126,8 +134,7 @@ class BuildExecutingFragment : ProviderFragment() {
         super.onViewCreated(view, savedInstanceState)
         val views = checkNotNull(_binding)
         leaving = false
-        view.applyNavigationBarPadding(views.buildContent)
-        views.projectName.text = requireArguments().getString(ARG_TITLE) ?: project.file.name
+        view.applyFixedFooterInsets(views.buildScroll, views.bottomActions)
         project.iconPath?.let { views.projectIcon.load(it) }
 
         requireActivity().onBackPressedDispatcher.addCallback(
@@ -143,22 +150,27 @@ class BuildExecutingFragment : ProviderFragment() {
         )
 
         views.toggleLog.setOnClickListener {
+            views.buildSections.beginBuildDisclosure(views.logContainer, views.copyLog)
             logExpanded = !logExpanded
-            renderLog(views)
+            renderLogDisclosure(views)
+            renderLogText(views)
         }
         views.copyLog.setOnClickListener {
             views.root.copyBuildValue(R.string.build_copy_log, session.logText(), R.string.build_log_copied)
         }
         views.toggleCertificate.setOnClickListener {
             certificateExpanded = !certificateExpanded
-            renderCertificate(views)
+            renderCertificate(views, animate = true)
+        }
+        views.toggleReviewDetails.setOnClickListener {
+            reviewDetailsExpanded = !reviewDetailsExpanded
+            renderReviewDetails(views, animate = true)
         }
         views.copyCertificate.setOnClickListener {
             session.preflight?.let { prepared ->
                 views.root.copyBuildValue(R.string.build_copy_certificate, prepared.certificateSha256, R.string.build_certificate_copied)
             }
         }
-        views.receipt.shareApk.setOnClickListener { handoffExport(install = false) }
         views.btnHistory.setOnClickListener {
             if (leaving || parentFragmentManager.isStateSaved) return@setOnClickListener
             leaving = true
@@ -186,38 +198,61 @@ class BuildExecutingFragment : ProviderFragment() {
         val phase = session.phase
         if (phase != BuildPhase.CLASS_SELECTION) closeClassPicker()
         if (phase == BuildPhase.CANCELLED && isResumed) returnToOptions()
-        val phaseChanged = phase != displayedPhase
-        if (phaseChanged) {
-            if (displayedPhase != null) views.buildScroll.scrollTo(0, 0)
+        if (phase != displayedPhase) {
+            val hadPreviousPhase = displayedPhase != null
+            if (hadPreviousPhase) {
+                views.buildSections.finishBuildDisclosure()
+                views.buildScroll.scrollTo(0, 0)
+            }
             displayedPhase = phase
-            views.stateTitle.setText(phase.title)
-            renderStateTone(views, phase)
+            renderPhase(views, phase)
+            if (hadPreviousPhase && isResumed && views.stateCard.isLaidOut) {
+                views.stateCard.revealLoadedPanel()
+            } else {
+                views.stateCard.finishPanelMotion()
+            }
         }
 
+        renderStatus(views, phase)
+        renderLogText(views)
+        if (phase == BuildPhase.CLASS_SELECTION) {
+            views.primaryAction.isEnabled = session.classRequest?.tree != null
+            showClassPickerIfNeeded(views)
+        }
+    }
+
+    private fun renderStatus(views: FragmentBuildExecutingBinding, phase: BuildPhase) {
+        val readingClasses = phase == BuildPhase.CLASS_SELECTION && session.classRequest?.tree == null
         val description = when (phase) {
             BuildPhase.BUILDING -> getString(session.stageTitle)
             BuildPhase.FAILED -> session.failure?.message?.let { getString(R.string.build_failed_at, getString(session.stageTitle)) }
             BuildPhase.CLASS_SELECTION -> getString(
-                if (session.classRequest?.tree == null) R.string.build_reading_classes else R.string.build_waiting_classes_hint
+                if (readingClasses) R.string.build_reading_classes else R.string.build_waiting_classes_hint
             )
             else -> phase.hint?.let(::getString)
         }
-        if (views.stateDescription.text != description) views.stateDescription.text = description
+        if (description != null && views.stateDescription.text != description) views.stateDescription.text = description
         views.stateDescription.isVisible = description != null
-        views.stepProgress.isVisible = phase == BuildPhase.PREFLIGHT || phase == BuildPhase.BUILDING
+        views.stepProgress.isVisible = readingClasses || when (phase) {
+            BuildPhase.PREFLIGHT, BuildPhase.BUILDING, BuildPhase.CANCELLING -> true
+            else -> false
+        }
+    }
+
+    private fun renderPhase(views: FragmentBuildExecutingBinding, phase: BuildPhase) {
+        val prepared = session.preflight
+        views.projectName.text = prepared?.config?.appName ?: requireArguments().getString(ARG_TITLE) ?: project.file.name
+        views.projectPackageVersion.isVisible = prepared != null && phase == BuildPhase.REVIEW
+        if (prepared != null) views.projectPackageVersion.text = compactIdentity(prepared.appIdentity)
+
+        views.stateTitle.setText(phase.title)
+        renderStateTone(views, phase)
         views.review.isVisible = phase == BuildPhase.REVIEW
         views.buildReceipt.isVisible = phase == BuildPhase.SUCCEEDED
         views.failureMessage.isVisible = phase == BuildPhase.FAILED
-        if (phaseChanged) when (phase) {
-            BuildPhase.REVIEW -> renderReview(views, checkNotNull(session.preflight))
-            BuildPhase.SUCCEEDED -> {
-                val prepared = checkNotNull(session.preflight)
-                val apk = checkNotNull(session.exportedApk)
-                views.receipt.bindReceipt(apk.handoffTarget(prepared), apk.file, prepared.base.identity, prepared.options.signingSchemes)
-                views.receipt.shareApk.isVisible = true
-                views.receipt.openFolder.isVisible = true
-                views.receipt.openFolder.setOnClickListener { apk.file.parentFile?.let(::openOutputFolder) }
-            }
+        when (phase) {
+            BuildPhase.REVIEW -> renderReview(views, checkNotNull(prepared))
+            BuildPhase.SUCCEEDED -> renderReceipt(views, checkNotNull(prepared), checkNotNull(session.exportedApk))
             BuildPhase.FAILED -> {
                 val failure = checkNotNull(session.failure)
                 views.failureMessage.text = failure.message ?: getString(R.string.build_review_interrupted)
@@ -225,8 +260,7 @@ class BuildExecutingFragment : ProviderFragment() {
             else -> Unit
         }
         renderActions(views, phase)
-        renderLog(views)
-        if (phase == BuildPhase.CLASS_SELECTION) showClassPickerIfNeeded(views)
+        renderLogDisclosure(views)
     }
 
     private fun renderStateTone(views: FragmentBuildExecutingBinding, phase: BuildPhase) {
@@ -248,21 +282,21 @@ class BuildExecutingFragment : ProviderFragment() {
             BuildPhase.PREFLIGHT, BuildPhase.BUILDING -> null to BuildAction.CANCEL
             BuildPhase.REVIEW -> BuildAction.CONFIRM to BuildAction.EDIT_REVIEW
             BuildPhase.CLASS_SELECTION -> BuildAction.PICK_CLASSES to BuildAction.CANCEL
-            BuildPhase.CANCELLING, BuildPhase.CANCELLED -> null to null
-            BuildPhase.SUCCEEDED -> BuildAction.INSTALL to BuildAction.OPTIONS
+            BuildPhase.CANCELLING, BuildPhase.CANCELLED -> null to BuildAction.CANCEL
+            BuildPhase.SUCCEEDED -> BuildAction.INSTALL to BuildAction.SHARE
             BuildPhase.FAILED -> checkNotNull(session.failure).recovery.actions
         }
-        views.bottomActions.isVisible = primary != null || secondary != null
         views.primaryAction.bindAction(primary)
         views.secondaryAction.bindAction(secondary)
-        views.primaryAction.isEnabled = primary != BuildAction.PICK_CLASSES || session.classRequest?.tree != null
+        views.primaryAction.isEnabled = true
+        views.secondaryAction.isEnabled = secondary != BuildAction.CANCEL || phase.canCancel
         updateHandoffActions()
     }
 
     private fun MaterialButton.bindAction(action: BuildAction?) {
         isVisible = action != null
         if (action != null) {
-            if (text != context.getString(action.label)) setText(action.label)
+            setText(action.label)
             setOnClickListener { performAction(action) }
         } else {
             setOnClickListener(null)
@@ -279,6 +313,7 @@ class BuildExecutingFragment : ProviderFragment() {
             }
             BuildAction.CANCEL, BuildAction.EDIT_REVIEW -> session.cancel(requireContext())
             BuildAction.INSTALL -> handoffExport(install = true)
+            BuildAction.SHARE -> handoffExport(install = false)
             BuildAction.OPTIONS -> returnToOptions()
             BuildAction.PROJECT -> returnToOptions(projectSettings = true)
             BuildAction.BASE_SETTINGS -> activity<MainActivity> { openBaseSettings() }
@@ -290,17 +325,18 @@ class BuildExecutingFragment : ProviderFragment() {
         }
     }
 
+    private fun compactIdentity(identity: ApkIdentity): String = getString(
+        R.string.workflow_project_identity, identity.packageName,
+        identity.versionName ?: getString(R.string.build_no_version_name), identity.versionCode
+    )
+
     private fun renderReview(views: FragmentBuildExecutingBinding, prepared: BuildPreflight) {
-        val context = views.root.context
-        views.projectName.text = prepared.config.appName
-        views.reviewProject.text = getString(R.string.build_frozen_app, prepared.config.appName, context.displayIdentity(prepared.appIdentity))
         val luaMode = if (prepared.options.compileLua) R.string.build_lua_bytecode else R.string.build_lua_as_is
         val iconSource = if (prepared.project.icon != null) R.string.build_project_icon else R.string.build_base_icon
         val welcomeSource = if (prepared.project.welcome != null) R.string.build_project_welcome else R.string.build_base_welcome
-        views.reviewOutput.text = listOf(
-            "LuaJ/Builds/${prepared.apkName}", getString(luaMode), getString(iconSource), getString(welcomeSource)
-        ).joinToString("\n")
-        views.reviewBase.text = context.displayIdentity(prepared.base.identity)
+        views.reviewOutput.text = "LuaJ/Builds/${prepared.apkName}"
+        views.reviewAssets.text = listOf(luaMode, iconSource, welcomeSource).joinToString("\n") { getString(it) }
+        views.reviewBase.text = compactIdentity(prepared.base.identity)
         val certificate = prepared.certificateSha256
         views.reviewSigning.text = getString(
             R.string.build_signing_summary, prepared.options.signingSchemes.joinToString(), certificate.take(8), certificate.takeLast(8)
@@ -310,22 +346,50 @@ class BuildExecutingFragment : ProviderFragment() {
         views.reviewOptionsGroup.isVisible = deviations.isNotEmpty()
         views.reviewOptions.text = deviations.joinToString("\n")
         renderCertificate(views)
+        renderReviewDetails(views)
     }
 
-    private fun renderCertificate(views: FragmentBuildExecutingBinding) {
-        views.reviewCertificate.isVisible = certificateExpanded
-        views.copyCertificate.isVisible = certificateExpanded
-        views.toggleCertificate.setText(if (certificateExpanded) R.string.build_hide_certificate else R.string.build_show_certificate)
+    private fun renderCertificate(views: FragmentBuildExecutingBinding, animate: Boolean = false) {
+        views.buildSections.renderBuildDisclosure(
+            views.toggleCertificate, views.certificateDetails, views.certificateArrow, certificateExpanded, animate
+        )
+        ViewCompat.replaceAccessibilityAction(
+            views.toggleCertificate, AccessibilityActionCompat.ACTION_CLICK,
+            getString(if (certificateExpanded) R.string.build_hide_certificate else R.string.build_show_certificate),
+            null
+        )
     }
 
-    private fun renderLog(views: FragmentBuildExecutingBinding) {
-        views.logGroup.isVisible = session.hasLog()
+    private fun renderReviewDetails(views: FragmentBuildExecutingBinding, animate: Boolean = false) {
+        views.buildSections.renderBuildDisclosure(
+            views.toggleReviewDetails, views.reviewDetails, views.reviewDetailsArrow, reviewDetailsExpanded, animate
+        )
+    }
+
+    private fun renderReceipt(views: FragmentBuildExecutingBinding, prepared: BuildPreflight, apk: ExportedApk) {
+        with(views.receipt) {
+            bindReceipt(
+                apk.handoffTarget(prepared), apk.file, prepared.base.identity, prepared.options.signingSchemes,
+                animateVerification = true
+            )
+            shareApk.isVisible = false
+            openFolder.isVisible = true
+            openFolder.setOnClickListener { apk.file.parentFile?.let(::openOutputFolder) }
+        }
+    }
+
+    private fun renderLogDisclosure(views: FragmentBuildExecutingBinding) {
         views.logContainer.isVisible = logExpanded
         views.copyLog.isVisible = logExpanded || session.phase == BuildPhase.FAILED
         views.toggleLog.setText(if (logExpanded) R.string.build_hide_log else R.string.build_show_log)
-        if (logExpanded) {
+    }
+
+    private fun renderLogText(views: FragmentBuildExecutingBinding) {
+        val hasLog = session.hasLog()
+        views.logGroup.isVisible = hasLog
+        if (hasLog && logExpanded) {
             val log = session.logText()
-            if (views.logText.text != log) views.logText.text = log
+            if (views.logText.text.toString() != log) views.logText.text = log
         }
     }
 
@@ -354,6 +418,7 @@ class BuildExecutingFragment : ProviderFragment() {
     private fun startBuild(basePackage: String) {
         logExpanded = false
         certificateExpanded = false
+        reviewDetailsExpanded = false
         session.start(requireContext().applicationContext, project.file, basePackage, options)
         render()
     }
@@ -377,7 +442,7 @@ class BuildExecutingFragment : ProviderFragment() {
         val views = _binding ?: return
         if (session.phase == BuildPhase.SUCCEEDED) {
             views.primaryAction.isEnabled = !apkHandoff.busy
-            views.receipt.shareApk.isEnabled = !apkHandoff.busy
+            views.secondaryAction.isEnabled = !apkHandoff.busy
             views.btnHistory.isEnabled = !apkHandoff.busy
         }
     }
@@ -397,6 +462,13 @@ class BuildExecutingFragment : ProviderFragment() {
     }
 
     override fun onDestroyView() {
+        _binding?.let { views ->
+            views.buildSections.finishBuildDisclosure()
+            views.receipt.root.finishBuildDisclosure()
+            views.stateCard.finishPanelMotion()
+            views.certificateArrow.animate().cancel()
+            views.reviewDetailsArrow.animate().cancel()
+        }
         _binding = null
         displayedPhase = null
         session.listener = null
@@ -439,6 +511,7 @@ internal enum class BuildAction(val label: Int) {
     PICK_CLASSES(R.string.build_open_class_picker),
     CANCEL(R.string.build_cancel_attempt),
     INSTALL(R.string.install),
+    SHARE(R.string.build_share),
     OPTIONS(R.string.build_edit_options),
     PROJECT(R.string.build_back_to_project),
     BASE_SETTINGS(R.string.build_open_base_settings),

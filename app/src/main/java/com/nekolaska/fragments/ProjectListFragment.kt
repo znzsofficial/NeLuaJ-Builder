@@ -20,6 +20,9 @@ import com.nekolaska.ktx.view.applyNavigationBarPadding
 import com.nekolaska.ktx.view.fastScroller
 import com.nekolaska.ktx.view.linearLayoutManager
 import com.nekolaska.ktx.view.onClick
+import com.nekolaska.ktx.view.revealLoadedPanel
+import com.nekolaska.widget.SkeletonShape
+import com.nekolaska.widget.configureSkeleton
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -40,6 +43,7 @@ class ProjectListFragment : ProviderFragment() {
     private var _binding: FragmentProjectListBinding? = null
     private val binding get() = _binding!!
     private var refreshJob: Job? = null
+    private var lastProjects: List<ProjectListEntry>? = null
 
     override fun onCreateView(
         inflater: LayoutInflater,
@@ -52,16 +56,19 @@ class ProjectListFragment : ProviderFragment() {
 
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
         super.onViewCreated(view, savedInstanceState)
-        view.applyNavigationBarPadding(binding.recyclerView, binding.listStatusScroll)
+        view.applyNavigationBarPadding(binding.recyclerView, binding.listStatusScroll, binding.listLoading.root)
+        binding.listLoading.configureSkeleton(SkeletonShape.PROJECTS, R.string.workflow_projects_loading)
         binding.listPath.text = projectDirectory.absolutePath
         binding.listRetry.onClick { refreshList() }
+        val projectsAdapter = ProjectListAdapter { project ->
+            activity<MainActivity> { setFragment(ProjectDetailFragment.newInstance(project)) }
+        }
         binding.recyclerView.apply {
             linearLayoutManager()
-            adapter = ProjectListAdapter { project ->
-                activity<MainActivity> { setFragment(ProjectDetailFragment.newInstance(project)) }
-            }
+            adapter = projectsAdapter
             fastScroller().setPadding(0, 16, 4, 16).build()
         }
+        lastProjects?.let { renderProjects(projectsAdapter, it) }
     }
 
     override fun onResume() {
@@ -72,34 +79,52 @@ class ProjectListFragment : ProviderFragment() {
 
     private fun refreshList() {
         refreshJob?.cancel()
-        showStatus(R.string.workflow_projects_loading, loading = true)
+        val adapter = binding.recyclerView.adapter as ProjectListAdapter
+        val loading = binding.listLoading.root
+        loading.clear()
+        if (!binding.recyclerView.isVisible && !binding.listStatusScroll.isVisible) loading.showIfSlow()
+        binding.listRetry.isEnabled = false
         refreshJob = viewLifecycleOwner.lifecycleScope.launch {
             val projects = try {
                 withContext(Dispatchers.IO) { scanProjects() }
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (_: Exception) {
+                loading.clear()
+                lastProjects = null
+                adapter.submitList(null)
                 showStatus(R.string.workflow_projects_read_failed, R.string.workflow_projects_read_failed_hint)
                 return@launch
             }
-            if (projects.isEmpty()) {
-                showStatus(R.string.workflow_projects_empty, R.string.workflow_projects_empty_hint)
-            } else {
-                binding.listStatusScroll.isVisible = false
-                binding.recyclerView.isVisible = true
+            val replacedPlaceholder = loading.isVisible
+            loading.clear()
+            binding.listRetry.isEnabled = true
+            if (projects != lastProjects) {
+                lastProjects = projects
+                renderProjects(adapter, projects)
+                if (replacedPlaceholder) binding.recyclerView.revealLoadedPanel()
             }
-            (binding.recyclerView.adapter as ProjectListAdapter).submitList(projects)
         }
     }
 
-    private fun showStatus(title: Int, hint: Int = 0, loading: Boolean = false) = with(binding) {
+    private fun renderProjects(adapter: ProjectListAdapter, projects: List<ProjectListEntry>) {
+        adapter.submitList(projects.takeIf { it.isNotEmpty() })
+        if (projects.isEmpty()) {
+            showStatus(R.string.workflow_projects_empty, R.string.workflow_projects_empty_hint)
+        } else {
+            binding.listStatusScroll.isVisible = false
+            binding.recyclerView.isVisible = true
+        }
+    }
+
+    private fun showStatus(title: Int, hint: Int) = with(binding) {
         recyclerView.isVisible = false
-        listStatusScroll.isVisible = true
-        listProgress.isVisible = loading
         listStatus.setText(title)
-        listHint.isVisible = hint != 0
-        if (hint != 0) listHint.setText(hint)
-        listRetry.isVisible = !loading
+        listHint.setText(hint)
+        listHint.isVisible = true
+        listRetry.isEnabled = true
+        listRetry.isVisible = true
+        listStatusScroll.isVisible = true
     }
 
     private suspend fun scanProjects(): List<ProjectListEntry> {
@@ -151,9 +176,14 @@ class ProjectListFragment : ProviderFragment() {
         null
     }
 
-    override fun onDestroyView() {
+    override fun onStop() {
         refreshJob?.cancel()
         refreshJob = null
+        _binding?.listLoading?.root?.clear()
+        super.onStop()
+    }
+
+    override fun onDestroyView() {
         super.onDestroyView()
         _binding = null
     }

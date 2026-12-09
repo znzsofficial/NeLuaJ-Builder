@@ -6,16 +6,16 @@
     <string name="workflow_storage_open_files_settings">Open all files access settings</string>
     <string name="workflow_storage_open_app_settings">Open app permissions in Settings</string>
     <string name="workflow_storage_allow">Allow storage access</string>
-    <string name="workflow_storage_not_granted">Storage access was not granted. You can try again or go back.</string>
-    <string name="workflow_storage_launch_failed">Could not open the storage request. Try again or go back.</string>
+    <string name="workflow_storage_not_granted">Storage access is off.</string>
+    <string name="workflow_storage_launch_failed">Could not open storage settings.</string>
     <string name="workflow_back">Go back</string>
     <string name="workflow_back_to_ide">Back to NeLuaJ+</string>
 
-    <string name="workflow_projects_loading">Loading projects…</string>
+    <string name="workflow_projects_loading">Loading projects</string>
     <string name="workflow_projects_empty">No project folders</string>
-    <string name="workflow_projects_empty_hint">Create a project in NeLuaJ+ or place its folder here, then refresh.</string>
+    <string name="workflow_projects_empty_hint">Projects created in NeLuaJ+ appear here.</string>
     <string name="workflow_projects_read_failed">Could not read the projects folder</string>
-    <string name="workflow_projects_read_failed_hint">Check that storage is available and that Builder can access this folder, then refresh.</string>
+    <string name="workflow_projects_read_failed_hint">Storage access or the folder may be unavailable.</string>
     <string name="workflow_refresh_projects">Refresh projects</string>
     <string name="workflow_project_missing_config">Missing init.lua</string>
     <string name="workflow_project_invalid_config_file">init.lua is not a regular file</string>
@@ -28,7 +28,7 @@
     <string name="workflow_config_saved">Saved in init.lua</string>
     <string name="workflow_save_continue">Save and continue</string>
     <string name="workflow_save_only">Save settings</string>
-    <string name="workflow_config_check_source">Check the file in the IDE, then reload it here.</string>
+    <string name="workflow_config_check_source">You can edit the file in NeLuaJ+ and reload it here.</string>
     <string name="workflow_config_reload">Reload init.lua</string>
     <string name="workflow_discard_changes">Discard changes</string>
     <string name="workflow_discard_leave">Leave project settings and discard your unsaved draft?</string>
@@ -39,14 +39,13 @@
     <string name="workflow_edit_config">Edit app settings</string>
     <string name="workflow_edit_permissions">Edit permissions</string>
     <string name="workflow_apply">Apply</string>
-    <string name="workflow_config_apply_hint">Apply updates the draft. Save project settings to write to init.lua.</string>
+    <string name="workflow_config_apply_hint">Applies to the draft. Saving updates init.lua.</string>
     <string name="workflow_config_target_hint">Must be at least the minimum SDK</string>
-    <string name="workflow_permissions_apply_hint">Apply updates the draft and keeps existing permissions outside this list.</string>
-    <string name="workflow_permissions_loading">Loading app permissions…</string>
-    <string name="workflow_permissions_read_failed">Could not load permissions. Close this panel and try again.</string>
+    <string name="workflow_permissions_apply_hint">Updates the draft. Other permissions stay as they are.</string>
+    <string name="workflow_permissions_loading">Loading app permissions</string>
+    <string name="workflow_permissions_read_failed">Could not load permissions. Reopen this panel to retry.</string>
 
     <string name="workflow_signing_identity">Signing identity</string>
-    <string name="workflow_signing_reading">Checking the current key…</string>
     <string name="workflow_signing_no_key">No signing key found</string>
     <string name="workflow_signing_unavailable">Could not read the current key</string>
     <string name="workflow_signing_identity_summary">%1$s · SHA-256 %2$s…</string>
@@ -55,6 +54,5 @@
     <string name="workflow_no_schemes">No schemes selected</string>
     <string name="workflow_expanded">Expanded</string>
     <string name="workflow_collapsed">Collapsed</string>
-    <string name="workflow_review_hint">Review the fixed project files, base APK, and signing certificate before starting the build.</string>
-    <string name="workflow_expected_output">Expected output · duplicate names get a suffix</string>
+    <string name="workflow_expected_output">Output</string>
 </resources>

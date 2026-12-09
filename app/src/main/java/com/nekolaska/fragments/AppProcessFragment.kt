@@ -6,7 +6,6 @@ import android.os.Bundle
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
-import androidx.core.view.ViewCompat
 import androidx.core.view.isVisible
 import androidx.lifecycle.lifecycleScope
 import coil3.load
@@ -20,7 +19,11 @@ import com.nekolaska.base.ProviderFragment
 import com.nekolaska.data.BuildOptions
 import com.nekolaska.data.ProjectItem
 import com.nekolaska.ktx.view.applyFixedFooterInsets
+import com.nekolaska.ktx.view.finishPanelMotion
 import com.nekolaska.ktx.view.onClick
+import com.nekolaska.ktx.view.revealLoadedPanel
+import com.nekolaska.widget.SkeletonShape
+import com.nekolaska.widget.configureSkeleton
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -60,11 +63,16 @@ class AppProcessFragment : ProviderFragment() {
     private var advancedExpanded = false
     private var signingSummaryJob: Job? = null
     private var baseSummaryJob: Job? = null
+    private var shownBasePackage: String? = null
     private val basePreferenceListener = SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
         if (key == null || key == "baseApkPackage") updateBaseLabel()
     }
     private val signingPreferenceListener = SharedPreferences.OnSharedPreferenceChangeListener { _, _ ->
-        updateSigningLabel()
+        val views = _binding ?: return@OnSharedPreferenceChangeListener
+        signingSummaryJob?.cancel()
+        views.signingIdentityInfo.finishPanelMotion()
+        views.signingIdentityInfo.text = null
+        if (isResumed) updateSigningLabel()
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -94,16 +102,15 @@ class AppProcessFragment : ProviderFragment() {
         openingReview = false
         updateSchemesLabel()
         "config".forPreference()?.registerOnSharedPreferenceChangeListener(basePreferenceListener)
-        MySigner.PREFS_NAME.forPreference()?.registerOnSharedPreferenceChangeListener(signingPreferenceListener)
         updateBaseLabel()
         updateSigningLabel()
     }
 
     override fun onPause() {
         "config".forPreference()?.unregisterOnSharedPreferenceChangeListener(basePreferenceListener)
-        MySigner.PREFS_NAME.forPreference()?.unregisterOnSharedPreferenceChangeListener(signingPreferenceListener)
         signingSummaryJob?.cancel()
         baseSummaryJob?.cancel()
+        binding.signingIdentityLoading.root.clear()
         super.onPause()
     }
 
@@ -114,7 +121,10 @@ class AppProcessFragment : ProviderFragment() {
         val manager = context.packageManager
         val name = context.selectedBasePackage()
         baseSummaryJob?.cancel()
-        views.baseRuntimeInfo.text = name
+        if (shownBasePackage != name) {
+            shownBasePackage = name
+            views.baseRuntimeInfo.text = name
+        }
         baseSummaryJob = viewLifecycleOwner.lifecycleScope.launch {
             val label = withContext(Dispatchers.IO) {
                 try {
@@ -143,9 +153,10 @@ class AppProcessFragment : ProviderFragment() {
         val views = _binding ?: return
         val signer = MySigner(requireContext().applicationContext)
         signingSummaryJob?.cancel()
-        views.signingIdentityInfo.setText(R.string.workflow_signing_reading)
+        val loading = views.signingIdentityLoading.root
+        if (views.signingIdentityInfo.text.isEmpty() && !loading.isVisible) loading.showIfSlow()
         signingSummaryJob = viewLifecycleOwner.lifecycleScope.launch {
-            views.signingIdentityInfo.text = try {
+            val summary = try {
                 val identity = withContext(Dispatchers.IO) {
                     val expected = signer.settings()
                     signer.currentCertificateSha256(expected)?.let { fingerprint ->
@@ -159,6 +170,10 @@ class AppProcessFragment : ProviderFragment() {
             } catch (_: Exception) {
                 getString(R.string.workflow_signing_unavailable)
             }
+            val replacedPlaceholder = loading.isVisible
+            loading.clear()
+            views.signingIdentityInfo.text = summary
+            if (replacedPlaceholder) views.signingIdentityInfo.revealLoadedPanel()
         }
     }
 
@@ -172,16 +187,19 @@ class AppProcessFragment : ProviderFragment() {
         project.iconPath?.let { binding.projectIcon.load(it) }
         binding.baseRuntimeRow.onClick { activity<MainActivity> { openBaseSettings() } }
         binding.signingIdentityRow.onClick { activity<MainActivity> { openSigningManager() } }
+        binding.signingIdentityLoading.configureSkeleton(SkeletonShape.IDENTITY, R.string.sign_loading_identity)
+        MySigner.PREFS_NAME.forPreference()?.registerOnSharedPreferenceChangeListener(signingPreferenceListener)
 
         binding.schemesHeader.onClick {
             schemesExpanded = !schemesExpanded
-            renderDisclosures()
+            renderSchemes(animate = true)
         }
         binding.advancedHeader.onClick {
             advancedExpanded = !advancedExpanded
-            renderDisclosures()
+            renderAdvancedOptions(animate = true)
         }
         binding.deDexSwitch.setOnCheckedChangeListener { _, checked ->
+            if (isResumed) binding.optionSections.beginBuildDisclosure(binding.deDexOptionsContainer)
             binding.deDexOptionsContainer.isVisible = checked
         }
         listOf(binding.chipV1, binding.chipV2, binding.chipV3, binding.chipV4).forEach { chip ->
@@ -201,22 +219,19 @@ class AppProcessFragment : ProviderFragment() {
 
     override fun onViewStateRestored(savedInstanceState: Bundle?) {
         super.onViewStateRestored(savedInstanceState)
-        renderDisclosures()
+        renderSchemes()
+        renderAdvancedOptions()
         updateSchemesLabel()
         binding.deDexOptionsContainer.isVisible = binding.deDexSwitch.isChecked
     }
 
-    private fun renderDisclosures() = with(binding) {
-        schemesContent.isVisible = schemesExpanded
-        schemesArrow.rotation = if (schemesExpanded) 90f else 0f
-        ViewCompat.setStateDescription(schemesHeader, disclosureState(schemesExpanded))
-        advancedContent.isVisible = advancedExpanded
-        advancedArrow.rotation = if (advancedExpanded) 90f else 0f
-        ViewCompat.setStateDescription(advancedHeader, disclosureState(advancedExpanded))
+    private fun renderSchemes(animate: Boolean = false) = with(binding) {
+        optionSections.renderBuildDisclosure(schemesHeader, schemesContent, schemesArrow, schemesExpanded, animate)
     }
 
-    private fun disclosureState(expanded: Boolean): String =
-        getString(if (expanded) R.string.workflow_expanded else R.string.workflow_collapsed)
+    private fun renderAdvancedOptions(animate: Boolean = false) = with(binding) {
+        optionSections.renderBuildDisclosure(advancedHeader, advancedContent, advancedArrow, advancedExpanded, animate)
+    }
 
     private fun updateSchemesLabel() {
         val context = requireContext()
@@ -257,9 +272,15 @@ class AppProcessFragment : ProviderFragment() {
     }
 
     override fun onDestroyView() {
+        MySigner.PREFS_NAME.forPreference()?.unregisterOnSharedPreferenceChangeListener(signingPreferenceListener)
+        binding.optionSections.finishBuildDisclosure()
+        binding.schemesArrow.animate().cancel()
+        binding.advancedArrow.animate().cancel()
+        binding.signingIdentityInfo.finishPanelMotion()
         super.onDestroyView()
         signingSummaryJob = null
         baseSummaryJob = null
+        shownBasePackage = null
         _binding = null
     }
 }

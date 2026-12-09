@@ -6,16 +6,16 @@
     <string name="workflow_storage_open_files_settings">開啟所有檔案存取設定</string>
     <string name="workflow_storage_open_app_settings">開啟應用程式權限設定</string>
     <string name="workflow_storage_allow">授予儲存空間權限</string>
-    <string name="workflow_storage_not_granted">尚未授予儲存空間權限。你可以重試或返回。</string>
-    <string name="workflow_storage_launch_failed">無法開啟儲存空間授權畫面。請重試或返回。</string>
+    <string name="workflow_storage_not_granted">尚未開啟儲存空間權限。</string>
+    <string name="workflow_storage_launch_failed">無法開啟儲存空間權限設定。</string>
     <string name="workflow_back">返回</string>
     <string name="workflow_back_to_ide">返回 NeLuaJ+</string>
 
-    <string name="workflow_projects_loading">正在讀取專案…</string>
+    <string name="workflow_projects_loading">正在讀取專案</string>
     <string name="workflow_projects_empty">沒有專案資料夾</string>
-    <string name="workflow_projects_empty_hint">在 NeLuaJ+ 中建立專案，或將專案資料夾放到此處，然後重新整理。</string>
+    <string name="workflow_projects_empty_hint">在 NeLuaJ+ 建立的專案會顯示在這裡。</string>
     <string name="workflow_projects_read_failed">無法讀取專案資料夾</string>
-    <string name="workflow_projects_read_failed_hint">確認儲存空間可用、打包工具有權存取此資料夾，然後重新整理。</string>
+    <string name="workflow_projects_read_failed_hint">資料夾或儲存空間權限可能無法使用。</string>
     <string name="workflow_refresh_projects">重新整理專案</string>
     <string name="workflow_project_missing_config">缺少 init.lua</string>
     <string name="workflow_project_invalid_config_file">init.lua 不是一般檔案</string>
@@ -24,11 +24,11 @@
     <string name="workflow_project_config_read_failed">無法讀取 init.lua</string>
 
     <string name="workflow_project_identity">%1$s · %2$s（%3$d）</string>
-    <string name="workflow_config_draft">草稿 · 尚未儲存</string>
+    <string name="workflow_config_draft">未儲存的草稿</string>
     <string name="workflow_config_saved">已儲存至 init.lua</string>
     <string name="workflow_save_continue">儲存並繼續</string>
     <string name="workflow_save_only">僅儲存</string>
-    <string name="workflow_config_check_source">在 IDE 中檢查此檔案，然後回來重新讀取。</string>
+    <string name="workflow_config_check_source">可在 NeLuaJ+ 修改檔案，再回到這裡重新讀取。</string>
     <string name="workflow_config_reload">重新讀取 init.lua</string>
     <string name="workflow_discard_changes">捨棄變更</string>
     <string name="workflow_discard_leave">離開專案設定並捨棄尚未儲存的草稿？</string>
@@ -39,14 +39,13 @@
     <string name="workflow_edit_config">編輯應用程式設定</string>
     <string name="workflow_edit_permissions">編輯權限</string>
     <string name="workflow_apply">套用</string>
-    <string name="workflow_config_apply_hint">套用後只更新草稿。儲存專案設定才會寫入 init.lua。</string>
+    <string name="workflow_config_apply_hint">套用至草稿，儲存時寫入 init.lua。</string>
     <string name="workflow_config_target_hint">不可低於最低 SDK</string>
-    <string name="workflow_permissions_apply_hint">套用後只更新草稿，清單以外的現有權限會保留。</string>
-    <string name="workflow_permissions_loading">正在讀取應用程式權限…</string>
-    <string name="workflow_permissions_read_failed">無法讀取權限清單。請關閉此面板後重試。</string>
+    <string name="workflow_permissions_apply_hint">套用至草稿，其他權限保持原樣。</string>
+    <string name="workflow_permissions_loading">正在讀取應用程式權限</string>
+    <string name="workflow_permissions_read_failed">無法讀取權限，重新開啟此面板可重試。</string>
 
     <string name="workflow_signing_identity">簽章身分</string>
-    <string name="workflow_signing_reading">正在讀取目前的金鑰…</string>
     <string name="workflow_signing_no_key">找不到簽章金鑰</string>
     <string name="workflow_signing_unavailable">無法讀取目前的金鑰</string>
     <string name="workflow_signing_identity_summary">%1$s · SHA-256 %2$s…</string>
@@ -55,7 +54,6 @@
     <string name="workflow_no_schemes">未選取簽章配置</string>
     <string name="workflow_expanded">已展開</string>
     <string name="workflow_collapsed">已收合</string>
-    <string name="workflow_review_hint">先固定並核對專案檔案、基礎 APK 和簽章憑證，確認後才開始打包。</string>
-    <string name="workflow_expected_output">預計輸出 · 同名時自動加入後綴</string>
+    <string name="workflow_expected_output">輸出位置</string>
     <string name="sign_manager_title">簽章管理</string>
 </resources>

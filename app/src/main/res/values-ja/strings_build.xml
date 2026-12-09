@@ -2,8 +2,10 @@
 <resources>
     <string name="build_review_action">ビルド内容を確認</string>
     <string name="build_review_title">ビルド内容の確認</string>
-    <string name="build_confirm_action">確認してビルド</string>
-    <string name="build_frozen_inputs_hint">このビルドでは、内容を固定したプロジェクトファイルとベース APK を使用します。署名時には証明書が一致することを再確認します。</string>
+    <string name="build_confirm_action">ビルド開始</string>
+    <string name="build_frozen_inputs_hint">ここに表示されたプロジェクトとベース APK のコピーを使います。</string>
+    <string name="build_review_details">ビルドの詳細</string>
+    <string name="build_review_details_note">同名のファイルには接尾辞が付きます。署名時に証明書を再確認します。</string>
     <string name="build_base_runtime">ベースランタイム</string>
     <string name="build_project_assets">プロジェクトのアセット</string>
     <string name="build_package_version">%1$s\n%2$s（%3$s）</string>
@@ -22,7 +24,7 @@
     <string name="build_progress_steps">%1$d / %2$d</string>
     <string name="build_cancelling">キャンセルして一時ファイルを削除中…</string>
     <string name="build_retry_preflight">同じオプションで再試行</string>
-    <string name="build_edit_options">ビルドオプションに戻る</string>
+    <string name="build_edit_options">設定を編集</string>
     <string name="build_review_interrupted">ビルドが中断されました。再試行すると、現在の内容で確認し直します。</string>
     <string name="build_error_base_missing">選択したベースランタイムがインストールされていません：%1$s</string>
     <string name="build_error_base_split">選択したランタイムは分割 APK を使用しています：%1$s。単体のベース APK を選択してください。</string>
@@ -32,16 +34,16 @@
     <string name="build_error_init_return_table">このベースランタイムは init.lua が返すテーブルを読み込めません。新しいベース APK を選ぶか、init.lua でトップレベルの代入を使用してください。</string>
     <string name="build_error_init_bom">このベースランタイムは UTF-8 BOM 付きの init.lua を読み込めません。新しいベース APK を選ぶか、Lua の事前コンパイルを有効にしてください。</string>
     <string name="build_error_snapshot_changed">準備済みのベース APK が変更されました。ビルドを開始する前に、現在の内容で確認し直してください。</string>
-    <string name="build_error_signer_changed">確認後に署名 ID が変更されました。現在の鍵を確認し、ビルド内容を再確認してください。</string>
+    <string name="build_error_signer_changed">署名鍵が変わりました。新しい鍵でビルド内容を確認できます。</string>
     <string name="build_error_no_signature">APK の署名方式を 1 つ以上選択してください（V1、V2、V3 のいずれか）。</string>
     <string name="build_error_v4_needs_apk_signature">V4 署名を使用するには、V2 または V3 も選択してください。</string>
     <string name="build_error_signature_min_sdk">選択した署名方式は、プロジェクトの最小 Android API（%1$d）に対応していません。対応する署名方式を有効にしてください。</string>
     <string name="build_error_signature_target_sdk">このプロジェクトの対象 Android API は %1$d です。V2 または V3 の署名が必要です。</string>
     <string name="build_error_cleanup">アプリ専用のビルド作業フォルダを削除できませんでした。</string>
     <string name="build_error_cancel_cleanup">ビルドはキャンセルされましたが、一時ファイルの削除が完了しませんでした。ビルドログを確認してください。</string>
-    <string name="build_frozen_project">固定したプロジェクトのバージョン</string>
+    <string name="build_frozen_project">プロジェクト</string>
     <string name="build_frozen_app">%1$s\n%2$s</string>
-    <string name="build_nondefault_options">既定値から変更したオプション</string>
+    <string name="build_nondefault_options">変更したオプション</string>
     <string name="build_signing_summary">%1$s · SHA-256 %2$s…%3$s</string>
     <string name="build_show_certificate">指紋の全体を表示</string>
     <string name="build_hide_certificate">指紋の全体を非表示</string>
@@ -56,13 +58,13 @@
     <string name="build_keep_accessibility">マニフェストにユーザー補助サービスを残す</string>
     <string name="build_keep_wallpaper">マニフェストに壁紙サービスを残す</string>
     <string name="build_keep_notifications">マニフェストに通知リスナーサービスを残す</string>
-    <string name="build_preflight_hint">ビルドに必要なファイルをコピーし、プロジェクト、ランタイム、署名鍵を確認しています。</string>
+    <string name="build_preflight_hint">プロジェクト、ベース APK、署名鍵を確認しています。</string>
     <string name="build_in_progress">APK をビルド中</string>
     <string name="build_waiting_classes">クラスの選択待ち</string>
     <string name="build_reading_classes">逆アセンブルしたクラスの一覧を読み込み中…</string>
-    <string name="build_waiting_classes_hint">クラスを削除するか選択すると、再ビルドが始まります。</string>
+    <string name="build_waiting_classes_hint">ビルドを一時停止しています。削除するクラスを選択できます。</string>
     <string name="build_open_class_picker">クラスを選択</string>
-    <string name="build_class_selection_help">今回の APK から削除するクラスにチェックを入れてください。戻る操作で待機画面に戻ります。</string>
+    <string name="build_class_selection_help">選択したクラスは今回の APK から削除されます。</string>
     <string name="build_remove_classes_continue">選択したクラスを削除して続ける</string>
     <string name="build_keep_classes_continue">削除せずに続ける</string>
     <string name="build_cancel_attempt">このビルドをキャンセル</string>
@@ -71,7 +73,7 @@
     <string name="build_confirmed_event">固定したビルド内容を確認しました</string>
     <string name="build_export_event">%1$s をエクスポートしました</string>
     <string name="build_apk_exported">APK をエクスポートしました</string>
-    <string name="build_export_verified">エクスポート時にパッケージ名、バージョン、署名を検証しました。</string>
+    <string name="build_export_verified">パッケージ名、バージョン、署名を確認しました。</string>
     <string name="build_recheck_inputs">ビルド内容を再確認</string>
     <string name="build_open_base_settings">ベースアプリの設定を開く</string>
     <string name="build_open_signing_settings">署名管理を開く</string>

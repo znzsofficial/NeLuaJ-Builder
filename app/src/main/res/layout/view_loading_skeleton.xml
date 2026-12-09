@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<com.nekolaska.widget.LoadingSkeleton xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:accessibilityLiveRegion="polite"
+    android:focusable="false"
+    android:orientation="vertical"
+    android:visibility="gone">
+
+    <com.nekolaska.widget.SkeletonShapesView
+        android:id="@+id/skeleton_shapes"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:importantForAccessibility="noHideDescendants" />
+
+</com.nekolaska.widget.LoadingSkeleton>

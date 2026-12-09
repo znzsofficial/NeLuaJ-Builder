@@ -1,9 +1,11 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="build_review_action">Review Build</string>
-    <string name="build_review_title">Review build inputs</string>
-    <string name="build_confirm_action">Confirm &amp; Build</string>
-    <string name="build_frozen_inputs_hint">Project files and the base APK are frozen for this attempt. The certificate must still match at signing.</string>
+    <string name="build_review_action">Review build</string>
+    <string name="build_review_title">Build review</string>
+    <string name="build_confirm_action">Start build</string>
+    <string name="build_frozen_inputs_hint">This build uses the project and base APK copies shown here.</string>
+    <string name="build_review_details">Build details</string>
+    <string name="build_review_details_note">Duplicate file names get a suffix. The certificate is checked again at signing.</string>
     <string name="build_base_runtime">Base runtime</string>
     <string name="build_project_assets">Project assets</string>
     <string name="build_package_version">%1$s\n%2$s (%3$s)</string>
@@ -22,7 +24,7 @@
     <string name="build_progress_steps">%1$d / %2$d</string>
     <string name="build_cancelling">Cancelling and cleaning up…</string>
     <string name="build_retry_preflight">Retry with the same options</string>
-    <string name="build_edit_options">Back to options</string>
+    <string name="build_edit_options">Edit options</string>
     <string name="build_review_interrupted">This attempt was interrupted. Retry to review fresh inputs.</string>
     <string name="build_error_base_missing">The selected base runtime is not installed: %1$s</string>
     <string name="build_error_base_split">The selected runtime uses split APKs: %1$s. Choose a standalone base APK.</string>
@@ -32,16 +34,16 @@
     <string name="build_error_init_return_table">This base runtime cannot read the table returned by init.lua. Choose a newer base APK or use top-level assignments in init.lua.</string>
     <string name="build_error_init_bom">This base runtime cannot read init.lua with a UTF-8 BOM. Choose a newer base APK or enable Lua precompilation.</string>
     <string name="build_error_snapshot_changed">The prepared base APK changed. Review fresh inputs before building.</string>
-    <string name="build_error_signer_changed">The signing identity changed after confirmation. Check the current key and review the inputs again.</string>
+    <string name="build_error_signer_changed">The signing key changed. Review the build with the new key.</string>
     <string name="build_error_no_signature">Select at least one APK signing scheme (V1, V2 or V3).</string>
     <string name="build_error_v4_needs_apk_signature">Select V2 or V3 to use V4 signing.</string>
     <string name="build_error_signature_min_sdk">The selected signatures do not support the project’s minimum Android API (%1$d). Enable a compatible signing scheme.</string>
     <string name="build_error_signature_target_sdk">The project targets Android API %1$d and needs a V2 or V3 signature.</string>
     <string name="build_error_cleanup">Could not remove the private build workspace.</string>
     <string name="build_error_cancel_cleanup">The build was cancelled, but cleanup did not finish. Check the build log.</string>
-    <string name="build_frozen_project">Frozen project version</string>
+    <string name="build_frozen_project">Project</string>
     <string name="build_frozen_app">%1$s\n%2$s</string>
-    <string name="build_nondefault_options">Non-default options</string>
+    <string name="build_nondefault_options">Changed options</string>
     <string name="build_signing_summary">%1$s · SHA-256 %2$s…%3$s</string>
     <string name="build_show_certificate">Show full fingerprint</string>
     <string name="build_hide_certificate">Hide full fingerprint</string>
@@ -56,13 +58,13 @@
     <string name="build_keep_accessibility">Keep the accessibility service in the manifest</string>
     <string name="build_keep_wallpaper">Keep the wallpaper service in the manifest</string>
     <string name="build_keep_notifications">Keep the notification listener in the manifest</string>
-    <string name="build_preflight_hint">Copying build inputs and checking the project, runtime, and signing key.</string>
+    <string name="build_preflight_hint">Checking the project, base APK, and signing key.</string>
     <string name="build_in_progress">Building APK</string>
     <string name="build_waiting_classes">Waiting for class selection</string>
     <string name="build_reading_classes">Reading the decoded class list…</string>
-    <string name="build_waiting_classes_hint">Rebuilding starts after you choose whether to remove classes.</string>
+    <string name="build_waiting_classes_hint">Build paused for class selection.</string>
     <string name="build_open_class_picker">Choose classes</string>
-    <string name="build_class_selection_help">Check the classes to remove from this APK. Back returns to the waiting screen.</string>
+    <string name="build_class_selection_help">Selected classes are removed from this APK.</string>
     <string name="build_remove_classes_continue">Remove selected and continue</string>
     <string name="build_keep_classes_continue">Keep all classes and continue</string>
     <string name="build_cancel_attempt">Cancel this build</string>
@@ -71,7 +73,7 @@
     <string name="build_confirmed_event">Frozen build inputs confirmed</string>
     <string name="build_export_event">Exported %1$s</string>
     <string name="build_apk_exported">APK exported</string>
-    <string name="build_export_verified">Package, version, and signatures verified at export.</string>
+    <string name="build_export_verified">Package, version, and signature verified.</string>
     <string name="build_recheck_inputs">Review inputs again</string>
     <string name="build_open_base_settings">Open base runtime settings</string>
     <string name="build_open_signing_settings">Open signing manager</string>
